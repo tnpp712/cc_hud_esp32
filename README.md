@@ -80,6 +80,14 @@ cd host
 
 `install claude` 会把原有 statusLine 命令另存到 `~/.cchud/statusline-claude.cmd` 并继续由包装脚本渲染；Claude 原先没有 statusLine 时用 `ccstatusline`，机器上没有 Node（`npx`）则自行渲染模型、上下文与额度；Antigravity CLI 原先没有自定义 statusLine 时，包装脚本自行渲染模型、上下文与剩余额度。
 
+Antigravity App 顶栏额度依赖第三方 [antigravity-context-viewer](https://github.com/elviscjn-cjn/antigravity-context-viewer) 的 watcher，需要 App 带 CDP 调试端口启动。可生成一个启动器 `~/Applications/Antigravity HUD.app`，以后用它代替原 App 打开：
+
+```bash
+host/antigravity-launcher/install.sh
+```
+
+启动器在已安装 watcher 时带端口 `58321` 打开 App 并拉起 watcher；未安装时按普通方式打开，不开放调试端口（该端口允许本机任何进程以已登录身份操控 App）。App 已在运行但未带端口时只提示，不强制重启。日志在 `~/Library/Logs/antigravity-hud-launcher.log`。修改 `launch.sh` 后重新执行 `install.sh` 生效。
+
 安装会保留第三方 hooks。Codex 要求用户信任新 hook 定义：重启后按提示确认，或在 CLI 中用 `/hooks` 审阅。不要设置 `hooks = true`，也不要绕过信任校验。行为依据 [OpenAI 官方 Hooks 文档](https://developers.openai.com/codex/hooks) 。
 
 从有蓝牙权限的终端启动（可重复执行：会先停止本机已在运行的 daemon 再启动，等效重启；缺少 `.venv` 依赖或 `CCHUD_ADDR` 时直接提示补齐步骤并退出，不会停掉正在运行的 daemon；已装 `io.cchud.daemon` launchd 服务时改为 `launchctl kickstart -k` 重启该服务，避免与 KeepAlive 争抢；旧名称 `start-codex-hud.sh` 保留为兼容入口）：
@@ -147,6 +155,7 @@ host/.venv/bin/python firmware/tools/generate_hud_assets.py
 
 | 目录 | 内容 |
 |---|---|
+| `host/antigravity-launcher/` | Antigravity 带调试端口启动器（顶栏额度用），`install.sh` 生成 App |
 | `host/cchud_daemon/` | Claude Code / Codex / Antigravity 适配、会话聚合、额度采集、BLE 连接 |
 | `firmware/src/` | LVGL 界面、协议、灯环、电池、按钮、WiFi 和 OTA |
 | `firmware/tools/` | 图标生成脚本与预览 |
