@@ -199,7 +199,7 @@
         <tr><td><span class="chip g">绿色弧（亮的颗数=额度）</span></td><td>空闲。同时把灯环当额度表用</td><td>不用管</td></tr>
         <tr><td><span class="chip y">黄色彗星绕圈</span></td><td>正在思考 / 跑工具 / 改代码</td><td>等它跑</td></tr>
         <tr><td><span class="chip r">红灯整环闪烁</span></td><td>卡住了 / 要权限 / 等你确认</td><td>马上去处理</td></tr>
-        <tr><td><span class="chip gray">微亮或全灭</span></td><td>夜间自动调暗 / 待机</td><td>不用管</td></tr>
+        <tr><td><span class="chip gray">微亮或全灭</span></td><td>手动调暗 / 待机熄灯</td><td>不用管</td></tr>
       </table>
     </div>
     <div class="sumbar">📌 <b>一句话总结：</b>它是 AI 的「情绪 + 仪表表盘」——文字流变成桌上一眼看懂的灯色和数据。</div>
@@ -807,7 +807,7 @@ python ota.py --address &lt;设备UUID&gt; \
   <!-- ============================ 可选升级 ============================ -->
   <h2 id="upgrade"><span class="num">✚</span>可选升级（做不做都行）</h2>
   <div class="cornell">
-    <div class="cue"><h4>线索</h4><p class="q">还能加什么？</p><ul><li>电量显示（2 电阻）</li><li>实体翻页键（1 按钮）</li><li>亮度/天气/夜间（纯软件）</li></ul></div>
+    <div class="cue"><h4>线索</h4><p class="q">还能加什么？</p><ul><li>电量显示（2 电阻）</li><li>实体翻页键（1 按钮）</li><li>亮度/天气（纯软件）</li></ul></div>
     <div class="notes">
       <table>
         <tr><th>升级</th><th>要什么料</th><th>怎么接 / 怎么设</th><th>效果</th></tr>
@@ -815,12 +815,12 @@ python ota.py --address &lt;设备UUID&gt; \
         <tr><td><b>实体按钮</b></td><td>2 脚自复位轻触开关<br><span class="small muted">(电磁炮余料就有)</span></td><td>一脚 <b>A1(GPIO2)</b>、一脚 GND。详见接线 (E) 节</td><td>短按翻页、长按调暗（网页也能做，不接也行）</td></tr>
         <tr><td><b>灯环亮度</b></td><td>纯软件（网页）</td><td>手机开 <code>cc-hud.local</code>，拖<b>亮度滑块</b>实时调，<b>存 NVS、重启不丢、免重刷</b></td><td>1–60；8–10 柔和、14–18 适中</td></tr>
         <tr><td><b>时钟（NTP 自动）</b></td><td>纯软件（已内置）</td><td>WiFi 在线时<b>自动从网络授时</b>，<b>断电后自动恢复</b>，无需手动校准</td><td>设 <code>CCHUD_WEATHER_CITY</code> 还可在时钟页显示天气</td></tr>
-        <tr><td><b>夜间自动调暗</b></td><td>纯软件（已内置）</td><td>23:00–07:00 屏+灯自动变暗；空闲 3 分钟也自动调暗、10 分钟熄灯环</td><td>护眼省电，无需操作</td></tr>
+        <tr><td><b>手动调暗</b></td><td>纯软件（已内置）</td><td>长按按键或网页「调暗 / 恢复」切换屏+灯亮度，不自动调暗；空闲 10 分钟熄灯环</td><td>按需切换</td></tr>
         <tr><td><b>固件版本/健康</b></td><td>纯软件（网页）</td><td>网页底部显示 <code>fw 版本 · 运行时长 · 可用内存</code></td><td>排障/确认刷没刷成功</td></tr>
       </table>
       <div class="tip"><strong>💡 这些都是"接上/改完即生效"</strong>：电量和按钮没接时固件判为"无传感器/松开"，绝不误报，可随时补。</div>
     </div>
-    <div class="sumbar">📌 <b>一句话总结：</b>电量=2电阻接A0、按钮=1开关接A1、亮度/天气/夜间是纯软件，都可选、可后补。</div>
+    <div class="sumbar">📌 <b>一句话总结：</b>电量=2电阻接A0、按钮=1开关接A1、亮度/天气是纯软件，都可选、可后补。</div>
   </div>
 
   <!-- ============================ 9 ============================ -->
@@ -918,7 +918,7 @@ python ota.py --address &lt;设备UUID&gt; \
     <div class="sumbar">📌 <b>一句话总结：</b>USB 黑屏=CDC 时序、灯不亮先查 D2/电容极性/共地、额度不更新多是 Claude 还没下发数据。</div>
   </div>
 
-  <p class="muted small" style="margin-top:50px;text-align:center">AI 状态灯 · 完整制作指南 · 基于 cc_hud 固件（含 WiFi 网页面板 / 4 屏轮播 / 燃烧预测 / 夜间调暗 / 电池 / 按钮）</p>
+  <p class="muted small" style="margin-top:50px;text-align:center">AI 状态灯 · 完整制作指南 · 基于 cc_hud 固件（含 WiFi 网页面板 / 4 屏轮播 / 燃烧预测 / 手动调暗 / 电池 / 按钮）</p>
 
 </div>
 </body>

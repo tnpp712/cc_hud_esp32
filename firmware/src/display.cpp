@@ -56,7 +56,7 @@ void printAt(const char* s,
 
 }  // namespace
 
-// Backlight PWM (night auto-dim). LEDC channel on kPinLcdBl. 12-bit so the
+// Backlight PWM (manual dim). LEDC channel on kPinLcdBl. 12-bit so the
 // low end stays smooth.
 namespace {
 constexpr uint8_t  kBlPwmChannel = 6;     // LEDC channel (NeoPixel uses RMT, not LEDC)
@@ -75,7 +75,7 @@ void displaySetBacklight(uint8_t pct) {
 }
 
 void displayInit() {
-    // Backlight via LEDC PWM so we can dim at night (Arduino-ESP32 2.x API).
+    // Backlight via LEDC PWM so the screen can be dimmed manually (Arduino-ESP32 2.x API).
     // Configure the channel but keep it DARK (duty 0 after attach) until the
     // panel is initialised and cleared — otherwise the backlight lights up the
     // uninitialised panel RAM / previous frame during SPI+panel init, which

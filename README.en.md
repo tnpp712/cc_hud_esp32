@@ -36,7 +36,7 @@ streams in over BLE — the device reboots into the new image on completion.*
 - **NTP 自动校时**：WiFi 在线自动授时，**断电后免手动校准**
 
 **智能 / 省电**
-- 夜间(23:00–07:00)+ 长空闲自动调暗、10 分钟熄灯环
+- 亮度由长按或网页按钮手动切换（不自动调暗）；所有工具空闲 10 分钟熄灯环
 - 修复 USB-CDC-on-boot 导致的插电脑黑屏（`displayInit` 前移）
 
 **多 AI 工具支持（新增）**

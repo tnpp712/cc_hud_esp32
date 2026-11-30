@@ -442,27 +442,18 @@ void loop() {
     m.battery_pct = cc_hud::batteryValid() ? cc_hud::batteryPercent() : 255;
     m.battery_low = cc_hud::batteryLow();
 
-    // Optional button: short press = manual page advance, long press =
-    // toggle manual dim. Unwired pin reads released (pull-up), so this is
-    // dormant until a switch is connected to kPinButton.
-    // Manual dim toggle (button long-press / web). Just flip the flag — the
-    // unified dim block below applies it to BOTH the panel and the LED ring
-    // (and won't fight the night/idle auto-dim).
-    // Manual brightness override: -1 = auto (follow night/idle), 0 = force
-    // bright, 1 = force dim. A long-press / web "dim" toggles between force-
-    // dim and force-bright, and WINS over the auto night/idle dim (so you can
-    // brighten the screen even while it's auto-dimmed in idle). The override
-    // auto-clears when Claude becomes active again (see the dim block).
-    static int8_t s_manual = -1;
+    // 亮度只由手动切换决定：长按按键或网页「调暗 / 恢复」在亮、暗之间切换，默认亮。
+    // 不再按夜间时段或空闲时长自动调暗，开始工作也不会改掉手动选择。
+    static bool s_dim = false;
     switch (cc_hud::buttonPoll(now_ms)) {
         case cc_hud::kBtnShort: cc_hud::lvglUiManualAdvance(); break;
-        case cc_hud::kBtnLong:  s_manual = (s_manual == 1) ? 0 : 1; break;
+        case cc_hud::kBtnLong:  s_dim = !s_dim; break;
         default: break;
     }
     // Web dashboard control — same actions, zero hardware (phone buttons).
     switch (cc_hud::wifiOtaPollCommand()) {
         case cc_hud::kWebCmdNextPage:  cc_hud::lvglUiManualAdvance(); break;
-        case cc_hud::kWebCmdToggleDim: s_manual = (s_manual == 1) ? 0 : 1; break;
+        case cc_hud::kWebCmdToggleDim: s_dim = !s_dim; break;
         default: break;
     }
 
@@ -474,63 +465,24 @@ void loop() {
 
     // Set by the power-saver block below; read by the LED block after it.
     bool g_ring_off = false;
-
-    // ── Night auto-dim: between 23:00 and 07:00 local, dim the panel and
-    //    the LED ring. Only acts once the clock has been calibrated via
-    //    BLE (unix_ts != 0). Guarded by static so we only write on change.
     {
-        int hour = -1;
-        if (m.quota.unix_ts != 0) {
-            const uint32_t el =
-                (m.quota.time_capture_ms > 0 && now_ms >= m.quota.time_capture_ms)
-                    ? static_cast<uint32_t>(
-                          (now_ms - m.quota.time_capture_ms) / 1000ULL)
-                    : 0;
-            time_t local = static_cast<time_t>(m.quota.unix_ts) + el +
-                           static_cast<time_t>(m.quota.utc_offset_min) * 60;
-            struct tm tmv;
-            gmtime_r(&local, &tmv);
-            hour = tmv.tm_hour;
-        }
-        const bool night = (hour >= 23 || (hour >= 0 && hour < 7));
-
-        // Power saver: track how long since any Claude activity. Any activity
-        // restores everything AND clears the manual override (back to auto).
+        // 灯环省电：所有工具空闲超过 kLedOffMs 熄灭灯环，有活动立即恢复；不影响屏幕亮度。
         static uint32_t s_last_active = 0;
-        static bool     s_was_active  = false;
-        const bool active_now = (m.app_state == cc_hud::kAppStateTool ||
-                                 m.app_state == cc_hud::kAppStateThinking ||
-                                 m.app_state == cc_hud::kAppStateWaiting);
-        if (active_now) {
+        if (m.app_state == cc_hud::kAppStateTool ||
+            m.app_state == cc_hud::kAppStateThinking ||
+            m.app_state == cc_hud::kAppStateWaiting)
             s_last_active = static_cast<uint32_t>(now_ms);
-            // Clear the manual override only on the idle→active EDGE, not on
-            // every tick. Resetting every loop while Claude keeps working wiped
-            // a long-press dim on the very next iteration, so you could never
-            // dim the screen while active. Edge-only keeps "auto-brighten when
-            // work resumes" while letting a manual dim stick during work.
-            if (!s_was_active) s_manual = -1;
-        }
-        s_was_active = active_now;
-        const uint32_t idle_for =
-            static_cast<uint32_t>(now_ms) - s_last_active;
-        const bool long_idle = idle_for > cc_hud::kIdleDimMs;   // 3 min → dim
-        g_ring_off = idle_for > cc_hud::kLedOffMs;               // 10 min → off
+        g_ring_off = static_cast<uint32_t>(now_ms) - s_last_active > cc_hud::kLedOffMs;
 
-        // Dim decision: a manual override (long-press / web) WINS over the
-        // auto night/idle dim — so you can brighten even while auto-dimmed.
-        // Re-apply when it flips OR the web brightness slider changed.
-        const bool    dim        = (s_manual >= 0)
-                                       ? (s_manual == 1)
-                                       : (night || long_idle);
+        // 切换或网页亮度滑块变化时才写背光与灯环。
         const uint8_t day_bright = cc_hud::wifiOtaUserBrightness();
-        static int8_t  s_dim        = -1;
+        static int8_t  s_applied     = -1;
         static uint8_t s_last_bright = 255;
-        if (static_cast<int8_t>(dim) != s_dim || day_bright != s_last_bright) {
-            s_dim = static_cast<int8_t>(dim);
+        if (static_cast<int8_t>(s_dim) != s_applied || day_bright != s_last_bright) {
+            s_applied = static_cast<int8_t>(s_dim);
             s_last_bright = day_bright;
-            cc_hud::displaySetBacklight(dim ? 25 : 100);
-            cc_hud::ledRingSetBrightness(
-                dim ? cc_hud::kLedRingBrightnessNight : day_bright);
+            cc_hud::displaySetBacklight(s_dim ? 25 : 100);
+            cc_hud::ledRingSetBrightness(s_dim ? cc_hud::kLedRingBrightnessDim : day_bright);
         }
     }
 

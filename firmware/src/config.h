@@ -48,7 +48,7 @@ constexpr uint8_t  kPinLedRing        = 5;   // silk "D2" on Arduino Nano ESP32 
 //
 // Push button (GPIO2 → button → GND). Uses the internal pull-up, so an
 // unwired pin reads HIGH (released). Short press = manual page advance,
-// long press = toggle manual dim.
+// long press = toggle dim / bright (no automatic dimming).
 // ---------------------------------------------------------------------------
 constexpr uint8_t  kPinBatterySense   = 1;    // ADC1_CH0
 constexpr uint8_t  kPinButton         = 2;
@@ -62,9 +62,9 @@ constexpr uint32_t kButtonLongPressMs = 800;  // ≥ this = long press
 constexpr uint32_t kButtonDebounceMs  = 30;
 constexpr uint16_t kLedRingCount      = 24;   // WS2812B 24-position ring (per BOM)
 // Brightness 0..255. 24 LEDs lit together (gauge / red full-ring) get glary
-// fast, so keep this low. Day ~16, night dims to kLedRingBrightnessNight.
+// fast, so keep this low. Manual dim (long press / web) drops to kLedRingBrightnessDim.
 constexpr uint8_t  kLedRingBrightness      = 10;  // daytime
-constexpr uint8_t  kLedRingBrightnessNight = 3;   // 23:00–07:00 auto-dim
+constexpr uint8_t  kLedRingBrightnessDim   = 3;   // 手动调暗时的灯环亮度
 constexpr uint32_t kLedChaseStepMs    = 90;   // 90ms × 24 ≈ 2.2s rotation (calm)
 constexpr uint8_t  kLedCometLen       = 7;    // lit pixels in the comet tail (of 24)
 constexpr uint32_t kLedBlinkHalfMs    = 500;  // 500ms on / 500ms off
@@ -76,7 +76,7 @@ constexpr uint32_t kLedBlinkHalfMs    = 500;  // 500ms on / 500ms off
 // kDefaultTzMin is the timezone used until a BLE idle-push provides one
 // (480 = UTC+8, China). NVS-persisted tz overrides it.
 // ---------------------------------------------------------------------------
-constexpr const char* kFirmwareVersion = "2026.11.29-multi.6";
+constexpr const char* kFirmwareVersion = "2026.11.30-multi.7";
 constexpr int16_t     kDefaultTzMin    = 480;   // UTC+8
 constexpr const char* kNtpServer1      = "ntp.aliyun.com";
 constexpr const char* kNtpServer2      = "pool.ntp.org";
@@ -194,10 +194,7 @@ constexpr uint32_t kIdleThresholdMs = 8UL * 60UL * 60UL * 1000UL;
 constexpr uint32_t kCarouselMs  = 6000;   // 6 s per page in idle rotation
 constexpr uint32_t kBusyStickMs = 3500;   // hold the tool page 3.5 s post-busy
 
-// Power saver: after this long with no Claude activity (app_state idle),
-// dim the panel + LED ring just like night mode. Any activity restores
-// full brightness instantly. Saves power + glare during long idle stretches.
-constexpr uint32_t kIdleDimMs   = 180000;  // 3 min  → dim panel + LED
+// 灯环省电：所有工具空闲超过 kLedOffMs 熄灭灯环，有活动立即恢复。屏幕亮度只由手动切换决定。
 constexpr uint32_t kLedOffMs    = 600000;  // 10 min → extinguish the LED ring
 // (saves the ~20mA WS2812B quiescent during long idle; restored on activity).
 // WiFi stays ON — power-source auto-detect isn't reliable on this board's USB.

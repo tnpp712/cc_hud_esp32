@@ -19,7 +19,7 @@ uint32_t g_last_step = 0;     // millis() of the last animation step
 uint8_t  g_chase_pos = 0;     // leading-pixel index for the yellow comet
 bool     g_blink_on  = false; // current half-period for the red blink
 uint8_t  g_gauge_pct = 0;     // last quota % rendered by the gauge
-uint8_t  g_brightness = kLedRingBrightness;  // night-dim scaled brightness
+uint8_t  g_brightness = kLedRingBrightness;  // 手动调暗时降低
 uint32_t g_pulse_until = 0;   // while millis() < this, the done-pulse owns the ring
 
 constexpr uint32_t kPulseMs = 1200;   // total done-pulse duration

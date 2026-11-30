@@ -19,7 +19,7 @@ void ledRingShowGauge(uint8_t pct);
 // 本轮结束后单次柔和绿脉冲，约 1.2 秒；待处理和错误优先。
 void ledRingPulseDone();
 
-// Runtime brightness scale 0..255 (night auto-dim). Applied on top of the
+// Runtime brightness scale 0..255 (manual dim). Applied on top of the
 // per-pattern colours. 0 = effectively off, 255 = full kLedRingBrightness.
 void ledRingSetBrightness(uint8_t brightness);
 
