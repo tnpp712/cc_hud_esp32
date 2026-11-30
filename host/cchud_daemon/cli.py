@@ -145,6 +145,12 @@ def _backup_once(path: str) -> None:
             f.write(content)
 
 
+def _written(cfg: str) -> str:
+    """安装提示：只在确实留有备份时提到备份，原文件不存在（工具未装过）时说明为新建。"""
+    bak = cfg + ".cchud-bak"
+    return f"已写入 {cfg}(原配置备份在 {bak})" if os.path.exists(bak) else f"已新建 {cfg}(此前无配置，无需备份)"
+
+
 def _write_json_config(cfg: str, merged: dict) -> None:
     os.makedirs(os.path.dirname(cfg), exist_ok=True)
     with open(cfg, "w") as f:
@@ -178,13 +184,13 @@ def _install(client: str, options: tuple[str, ...] = ()) -> int:
         _backup_once(cfg)
         _save_original_statusline(cur, "claude")   # 包装脚本先渲染用户原状态栏，再投递 daemon
         _write_json_config(cfg, merge_claude_settings(cur, emit))
-        print(f"已写入 {cfg}(首次备份 {cfg}.cchud-bak)")
+        print(_written(cfg))
     elif client == "codex":
         cfg = os.path.join(HOME, ".codex", "hooks.json")
         cur = json.load(open(cfg)) if os.path.exists(cfg) else {}
         _backup_once(cfg)
         _write_json_config(cfg, merge_codex_hooks(cur, emit))
-        print(f"已写入 {cfg}(首次备份 {cfg}.cchud-bak)")
+        print(_written(cfg))
         print("重启 Codex 后按提示 Trust hooks 生效;勿往 config.toml 写 hooks=true(新版报错)")
     elif client == "antigravity":
         # App 与 CLI 共用全局 hooks;不改 ~/.gemini/settings.json(Gemini CLI 的第三方 hooks)。
@@ -192,7 +198,7 @@ def _install(client: str, options: tuple[str, ...] = ()) -> int:
         cur = json.load(open(cfg)) if os.path.exists(cfg) else {}
         _backup_once(cfg)
         _write_json_config(cfg, merge_antigravity_hooks(cur, emit))
-        print(f"已写入 {cfg}(首次备份 {cfg}.cchud-bak)")
+        print(_written(cfg))
         if "--with-statusline" in options:
             # 可选:CLI statusLine 提供模型、上下文与周额度;未保留原命令时状态栏留空。
             cli_cfg = os.path.join(HOME, ".gemini", "antigravity-cli", "settings.json")

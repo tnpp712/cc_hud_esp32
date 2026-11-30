@@ -17,6 +17,20 @@ _HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
                 "Notification", "Stop", "StopFailure", "SessionEnd")
 
 
+def render_statusline(sl: dict) -> str:
+    """无原 statusLine 且无 npx 时的兜底状态栏：模型 · 上下文 · 5h/7d 已用。"""
+    parts = [(sl.get("model") or {}).get("display_name") or BRAND]
+    used = (sl.get("context_window") or {}).get("used_percentage")
+    if isinstance(used, (int, float)):
+        parts.append(f"上下文 {round(used)}%")
+    limits = sl.get("rate_limits") or {}
+    for key, label in (("five_hour", "5h"), ("seven_day", "7d")):
+        used = (limits.get(key) or {}).get("used_percentage")
+        if isinstance(used, (int, float)):
+            parts.append(f"{label}已用 {round(used)}%")
+    return " · ".join(parts)
+
+
 def _fmt_ctx_size(n: int) -> str:
     if n >= 1_000_000:
         return f"{n // 1_000_000}M"

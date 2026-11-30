@@ -69,7 +69,7 @@ CCHUD_USE_V7=1
 # 可选：CCHUD_WEATHER_CITY=杭州
 ```
 
-安装状态 hooks（按实际使用的工具选择，可重复执行）：
+安装状态 hooks（按实际使用的工具选择，可重复执行；没装的工具跳过对应命令即可，daemon 不依赖任何一个工具存在）：
 
 ```bash
 cd host
@@ -78,11 +78,11 @@ cd host
 .venv/bin/python -m cchud_daemon.cli install antigravity --with-statusline
 ```
 
-`install claude` 会把原有 statusLine 命令另存到 `~/.cchud/statusline-claude.cmd` 并继续由包装脚本渲染；Antigravity CLI 原先没有自定义 statusLine 时，包装脚本自行渲染模型、上下文与剩余额度。
+`install claude` 会把原有 statusLine 命令另存到 `~/.cchud/statusline-claude.cmd` 并继续由包装脚本渲染；Claude 原先没有 statusLine 时用 `ccstatusline`，机器上没有 Node（`npx`）则自行渲染模型、上下文与额度；Antigravity CLI 原先没有自定义 statusLine 时，包装脚本自行渲染模型、上下文与剩余额度。
 
 安装会保留第三方 hooks。Codex 要求用户信任新 hook 定义：重启后按提示确认，或在 CLI 中用 `/hooks` 审阅。不要设置 `hooks = true`，也不要绕过信任校验。行为依据 [OpenAI 官方 Hooks 文档](https://developers.openai.com/codex/hooks) 。
 
-从有蓝牙权限的终端启动（可重复执行：会先停止本机已在运行的 daemon 再启动，等效重启）：
+从有蓝牙权限的终端启动（可重复执行：会先停止本机已在运行的 daemon 再启动，等效重启；缺少 `.venv` 依赖或 `CCHUD_ADDR` 时直接提示补齐步骤并退出，不会停掉正在运行的 daemon；已装 `io.cchud.daemon` launchd 服务时改为 `launchctl kickstart -k` 重启该服务，避免与 KeepAlive 争抢；旧名称 `start-codex-hud.sh` 保留为兼容入口）：
 
 ```bash
 ./host/start-hud.sh

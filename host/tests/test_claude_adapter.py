@@ -139,3 +139,11 @@ def test_statusline_title_variants_and_missing_metrics():
     assert quota({"model": {"display_name": "Haiku 3.5"}, "context_window": {}}).title == "Haiku 3.5"
     q = quota({"rate_limits": {}})
     assert q.title is None and q.metrics_valid == 0
+
+
+def test_render_statusline_fallback_without_npx():
+    from cchud_daemon.adapters.claude import render_statusline
+    sl = {"model": {"display_name": "Opus 5.5"}, "context_window": {"used_percentage": 9.4},
+          "rate_limits": {"five_hour": {"used_percentage": 12}, "seven_day": {"used_percentage": 21.6}}}
+    assert render_statusline(sl) == "Opus 5.5 · 上下文 9% · 5h已用 12% · 7d已用 22%"
+    assert render_statusline({}) == "Claude Code"
