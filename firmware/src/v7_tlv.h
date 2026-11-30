@@ -35,6 +35,7 @@ enum V7Tag : uint8_t {
     kV7TagWorkNote         = 0x67,
     kV7TagClientId         = 0xA0,   // 额度帧来源工具:0=claude 1=codex 2=antigravity
     kV7TagHostId           = 0xA2,   // 主机 ID(u32),多主机共用设备时按主机合并
+    kV7TagHostName         = 0xA3,   // 主机短名(UTF-8 ≤12 字节),多台同时有会话时用于区分
 };
 
 // 会话列表单条(第 4 层)
@@ -51,6 +52,7 @@ enum V7Result { V7_OK, V7_ERR_LEN, V7_ERR_FRAGMENT };
 
 struct V7Fields {
     bool has_host_id = false; uint32_t host_id = 0;
+    bool has_host_name = false; char host_name[13] = {0};
     bool has_client_id = false; uint8_t client_id = 1;   // 旧主机不带来源时视为 Codex
     bool has_work_generation = false, has_work_count = false, has_work_entry = false;
     uint32_t work_generation = 0;

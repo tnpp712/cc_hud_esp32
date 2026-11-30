@@ -55,4 +55,17 @@ int main(){
         for(uint32_t i=0;i<lv_obj_get_child_count(lv_screen_active());++i){auto* o=lv_obj_get_child(lv_screen_active(),i);
             if(lv_obj_check_type(o,&lv_label_class)&&lv_obj_get_y(o)==94&&lv_obj_get_x(o)==12)std::printf("%s 模型行: %s\n",c.file,lv_label_get_text(o));}
     }
+    // 多主机：项目行带主机短名；正文 3 行，底部时长与会话计数合并一行；有计划时正文 2 行。
+    for(bool plan:{false,true}){
+        LvglUiModel h;h.ble_connected=true;h.work_count=2;h.total_sessions=4;h.busy_sessions=2;h.app_state=kAppStateThinking;h.work_capture_ms=preview_ms;
+        for(auto& p:h.source_pct)p=30;
+        for(int i=0;i<2;++i){auto& s=h.work[i];s.key=200+i;s.client_id=0;s.state=1;s.phase=1;s.flags=plan?7:5;s.ctx_pct=12;s.elapsed_s=754;s.plan_done=2;s.plan_total=5;
+            std::strcpy(s.host,i?"Mac-4814":"公司");std::strcpy(s.project,"cc_hud_esp32");std::strcpy(s.session_title,"多主机区分与底部合并");std::strcpy(s.short_id,"8F8A");
+            std::strcpy(s.model,"Opus 5.5");std::strcpy(s.effort,"high");std::strcpy(s.step,"核对布局");
+            std::strcpy(s.progress,"正在核对两台主机的会话合并，确认项目行前缀、底部合并行与正文三行展示都不会互相遮挡。");}
+        render(h);save(plan?"hosts-plan.ppm":"hosts.ppm");
+        for(uint32_t i=0;i<lv_obj_get_child_count(lv_screen_active());++i){auto* o=lv_obj_get_child(lv_screen_active(),i);
+            if(lv_obj_check_type(o,&lv_label_class)&&!lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN)&&lv_obj_get_y(o)>=27)
+                std::printf("%s %d,%d %dx%d %s\n",plan?"[计划]":"[无计划]",lv_obj_get_x(o),lv_obj_get_y(o),lv_obj_get_width(o),lv_obj_get_height(o),lv_label_get_text(o));}
+    }
 }

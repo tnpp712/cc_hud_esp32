@@ -61,7 +61,7 @@ CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 host/.venv/bin/python -m cchud_daemon.cli 
 
 固件允许最多 2 台主机同时连接并按主机合并显示(新固件 `multi.*` 起)。每台 Mac 各自运行 daemon、各自配置 `CCHUD_ADDR`(macOS 的外设 UUID 每台不同,用 `push_quota.py --discover` 查)。
 
-- daemon 首次启动生成 `~/.cchud/host_id`,所有 v7 帧携带 `HOST_ID(0xA2)`;额度帧另带 `CLIENT_ID(0xA0)`,设备按来源工具分别保存额度。
+- daemon 首次启动生成 `~/.cchud/host_id`,所有 v7 帧携带 `HOST_ID(0xA2)`,工作帧另带主机短名 `HOST_NAME(0xA3)`(优先 `CCHUD_HOST_NAME`,其次 `~/.cchud/host_name`,缺省 `Mac-` 加 host_id 前 4 位);额度帧另带 `CLIENT_ID(0xA0)`,设备按来源工具分别保存额度。
 - 工作页按「等待 > 工具 > 思考 > 空闲 > 历史」合并两台的会话,品牌、思考动画、`7D` 额度跟随当前会话的来源工具;灯环显示各来源中余量最低的一个。
 - 一台断开 10 秒后其会话从设备清除;在线但 45 秒未刷新工作页快照的主机同样清除。完成脉冲只在两台都空闲时触发。
 - 旧版 daemon(不带 `HOST_ID`)仍可连接,设备按连接句柄区分;额度视为 Codex。

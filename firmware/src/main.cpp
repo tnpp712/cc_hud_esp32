@@ -163,6 +163,7 @@ void onWorkWrite(const V7Fields& f, uint32_t host, uint16_t conn) {
     const uint64_t now = static_cast<uint64_t>(millis());
     portENTER_CRITICAL(&g_lock);
     HostSlot& slot = g_hosts.slotFor(host, conn, now);
+    if (f.has_host_name) g_hosts.setName(slot, f.host_name);
     g_hosts.acceptWork(slot, f.work_generation, f.work_count,
                        f.has_work_entry ? &f.work : nullptr,
                        f.has_work_note ? &f.note : nullptr, now);

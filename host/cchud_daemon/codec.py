@@ -31,6 +31,7 @@ TAG_STATUS_STRING        = 0x84
 # 客户端 / 主机域(0xA0-0xBF):多主机共用设备时按主机合并、按来源存额度
 TAG_CLIENT_ID            = 0xA0
 TAG_HOST_ID              = 0xA2
+TAG_HOST_NAME            = 0xA3   # 主机短名，只随工作帧发送
 
 MSG_V7_TLV = 0x0B
 
@@ -158,11 +159,13 @@ def utf8_bytes(value: str, limit: int) -> bytes:
     return (value or "").encode("utf-8", errors="replace")[:limit].decode("utf-8", errors="ignore").encode("utf-8")
 
 
-def encode_work_frames(rows: list[dict], generation: int, host_id: int | None = None) -> list[bytes]:
+def encode_work_frames(rows: list[dict], generation: int, host_id: int | None = None,
+                       host_name: str = "") -> list[bytes]:
     rows = rows[:8]
     # 代次号必须在最前：BleLink 依据帧头后 0x63 判断是否回读。
+    name = utf8_bytes(host_name, 12)
     common = ([tlv_u32(TAG_WORK_GENERATION, generation)] + host_fields(host_id) +
-              [tlv_u8(TAG_WORK_COUNT, len(rows))])
+              ([(TAG_HOST_NAME, name)] if name else []) + [tlv_u8(TAG_WORK_COUNT, len(rows))])
     overhead = 4 + sum(2 + len(v) for _, v in common) + 2
     if not rows:
         return [encode_v7(common)]

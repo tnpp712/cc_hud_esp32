@@ -21,7 +21,7 @@ from .adapters.claude import ClaudeAdapter
 from .adapters.codex import CodexAdapter
 from .adapters.antigravity import AntigravityAdapter
 from .claude_transcript import ClaudeTranscriptReader
-from .host_identity import load_host_id
+from .host_identity import host_name, load_host_id
 from .session_store import SessionStore
 from .socket_server import SocketServer
 
@@ -43,6 +43,7 @@ class Daemon:
         if hasattr(self._ble, "on_connect"):
             self._ble.on_connect = self._resync   # 重连后补推，设备重启也能立即恢复
         self._host_id = host_id if host_id is not None else load_host_id(Path(sock_path).with_name("host_id"))
+        self._host_name = host_name(self._host_id, Path(sock_path).with_name("host_name"))
         self._claude = ClaudeAdapter(now=now)
         self._registry = AdapterRegistry()
         self._registry.register(self._claude)
@@ -63,7 +64,7 @@ class Daemon:
         self._claude_reader = ClaudeTranscriptReader(now=now)
 
     def status(self):
-        return {"host_id": f"{self._host_id:08x}",
+        return {"host_id": f"{self._host_id:08x}", "host_name": self._host_name,
                 "ble_connected": bool(getattr(self._ble, "connected", False)),
                 "device_work": getattr(self._ble, "device_work", None),
                 "work_generation": self._generation, "work_sent_at": self._work_sent,
@@ -125,7 +126,7 @@ class Daemon:
             return
         self._work_key, self._work_sent = key, now
         self._generation = (self._generation + 1) & 0xFFFFFFFF
-        frames = encode_work_frames(rows, self._generation, self._host_id)
+        frames = encode_work_frames(rows, self._generation, self._host_id, self._host_name)
         if hasattr(self._ble, "enqueue_snapshot"):
             await self._ble.enqueue_snapshot(frames)
         else:

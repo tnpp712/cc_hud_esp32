@@ -2,6 +2,7 @@
 // 多主机合并：每台主机（Mac 上的 daemon）一个槽位，各自组装工作页快照与聚合态，
 // 显示前按优先级合并。纯逻辑，不依赖 Arduino / NimBLE，便于 native 单测。
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include "work_snapshot.h"
 
@@ -27,6 +28,7 @@ struct HostSlot {
     int8_t app_state = -1;                               // -1 = 该主机未推过状态
     uint8_t kind = 0, total = 0, busy = 0;
     char detail[16] = {};
+    char name[13] = {};                                  // 主机短名（HOST_NAME），旧主机为空
 };
 
 // 聚合优先级与主机侧 aggregator 一致：等待(错误再高一级) > 工具 > 思考 > 空闲。
@@ -83,6 +85,17 @@ public:
         }
     }
 
+    void setName(HostSlot& s, const char* name) {
+        std::snprintf(s.name, sizeof(s.name), "%s", name ? name : "");
+    }
+
+    // 多主机时卡片上显示的主机标签：优先主机短名；旧 daemon 不发名称，显示「旧主机」。
+    static void label(const HostSlot& s, char* out, size_t cap) {
+        if (s.name[0]) std::snprintf(out, cap, "%s", s.name);
+        else if (s.host & kLegacyHostBit) std::snprintf(out, cap, "旧主机");
+        else std::snprintf(out, cap, "Mac-%04X", unsigned(s.host >> 16));
+    }
+
     bool acceptWork(HostSlot& s, uint32_t generation, uint8_t count, const WorkSession* entry,
                     const WorkNote* note, uint64_t now) {
         if (!s.assembler.accept(generation, count, entry, s.rows, s.count, note)) return false;
@@ -121,10 +134,14 @@ public:
             order[j + 1][0] = cur[0]; order[j + 1][1] = cur[1];
         }
         const uint8_t count = n < kMaxWorkSessions ? n : kMaxWorkSessions;
+        uint8_t hosts_with_rows = 0;
+        for (auto& s : slots) if (s.used && s.count) ++hosts_with_rows;
         for (uint8_t i = 0; i < count; ++i) {
             const HostSlot& s = slots[order[i][0]];
             out[i] = s.rows[order[i][1]];
             out[i].index = i;
+            if (hosts_with_rows > 1) label(s, out[i].host, sizeof(out[i].host));
+            else out[i].host[0] = '\0';
             // 各主机快照时刻不同：先折算到当前时刻，调用方再以 now 作为统一捕获时刻。
             if ((out[i].flags & 1) && out[i].state != 0 && now > s.capture_ms)
                 out[i].elapsed_s += static_cast<uint32_t>((now - s.capture_ms) / 1000);
@@ -155,7 +172,7 @@ private:
         s.used = s.has_work = false; s.host = 0; s.conn = 0xFFFF;
         s.capture_ms = s.seen_ms = s.gone_ms = 0;
         s.assembler.clear();
-        s.count = 0; s.app_state = -1; s.kind = s.total = s.busy = 0; s.detail[0] = '\0';
+        s.count = 0; s.app_state = -1; s.kind = s.total = s.busy = 0; s.detail[0] = s.name[0] = '\0';
     }
 };
 }  // namespace cc_hud

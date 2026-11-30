@@ -6,6 +6,7 @@ import sys
 import shlex
 import logging
 import fcntl
+from pathlib import Path
 from .daemon import Daemon
 from .adapters.claude import ClaudeAdapter
 from .adapters.codex import CodexAdapter
@@ -275,10 +276,31 @@ def _daemon() -> int:
     return 0
 
 
+def _name(args: list[str]) -> int:
+    """查看或设置本机在设备上的短名（两台主机同时有会话时显示在项目行前）。"""
+    from .host_identity import clean_host_name, host_name, load_host_id
+    path = Path(SOCK).with_name("host_name")
+    if not args:
+        print(host_name(load_host_id(Path(SOCK).with_name("host_id")), path))
+        return 0
+    name = clean_host_name(" ".join(args))
+    if not name:
+        print("名称不能为空", file=sys.stderr)
+        return 2
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(name + "\n")
+    if name != " ".join(" ".join(args).split()):
+        print(f"超过 12 字节，已截为：{name}")
+    if os.environ.get("CCHUD_HOST_NAME"):
+        print("注意：当前环境变量 CCHUD_HOST_NAME 优先于此设置。")
+    print(f"本机名称已设为「{name}」，执行 host/start-hud.sh 重启 daemon 后生效。")
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    """CLI 入口:子命令 daemon / install <client> / status。"""
+    """CLI 入口:子命令 daemon / install <client> / status / name。"""
     if not argv:
-        print("usage: cchud {daemon|install <claude|codex|antigravity> [--with-statusline]|status}", file=sys.stderr)
+        print("usage: cchud {daemon|install <claude|codex|antigravity> [--with-statusline]|status|name [名称]}", file=sys.stderr)
         return 2
     cmd = argv[0]
     if cmd == "daemon":
@@ -287,6 +309,8 @@ def main(argv: list[str]) -> int:
         return _install(argv[1] if len(argv) > 1 else "", tuple(argv[2:]))
     if cmd == "status":
         return _status()
+    if cmd == "name":
+        return _name(argv[1:])
     print(f"未知命令: {cmd}", file=sys.stderr)
     return 2
 

@@ -26,7 +26,7 @@
 
 - 主机侧:常驻 daemon `host/cchud_daemon/`(adapter 层 claude / codex / antigravity → SessionStore/QuotaTracker/Aggregator → BleLink),取代旧无状态 hook 脚本。
 - 协议:BLE v7 TLV(msg_type `0x0B`),tag 表见 `docs/superpowers/specs/2026-06-24-cc-hud-roadmap-design.md` 7.4 节;旧 v1–v6 路径在固件中保留。
-- 多主机:两台 Mac 可同时直连同一设备,v7 帧带 `HOST_ID(0xA2)`,固件按主机合并(`host_merge.h`),额度按来源 `CLIENT_ID(0xA0)` 保存(`source_quota.h`)。
+- 多主机:两台 Mac 可同时直连同一设备,v7 帧带 `HOST_ID(0xA2)`,工作帧另带主机短名 `HOST_NAME(0xA3)`(`cchud name <名称>` 设置),固件按主机合并(`host_merge.h`),额度按来源 `CLIENT_ID(0xA0)` 保存(`source_quota.h`)。
 - 固件:ESP32-S3 + LVGL,`firmware/src/`。协议解析剥离为纯函数 `v7_tlv.cpp`(不依赖 NimBLE/Arduino,可 native 单测)。
 
 ## 三、测试与构建

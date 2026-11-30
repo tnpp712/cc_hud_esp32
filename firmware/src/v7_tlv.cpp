@@ -35,6 +35,10 @@ V7Result parseV7Tlv(const uint8_t* buf, size_t len, V7Fields& out) {
                 if (l != 4) return V7_ERR_LEN;
                 out.has_host_id = true; out.host_id = rdU32(v);
                 break;
+            case kV7TagHostName:
+                if (l > 12) return V7_ERR_LEN;
+                out.has_host_name = true; cpyStr(out.host_name, sizeof(out.host_name), v, l);
+                break;
             case kV7TagClientId:
                 if (l != 1) return V7_ERR_LEN;
                 out.has_client_id = true; out.client_id = v[0];

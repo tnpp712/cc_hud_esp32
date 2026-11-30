@@ -25,7 +25,7 @@ constexpr int kBufRows = 40;
 alignas(4) uint8_t g_buf_a[kScreenWidth * kBufRows * 2], g_buf_b[kScreenWidth * kBufRows * 2];
 const lv_color_t C_FG = lv_color_hex(0xEFFAF5), C_MUTED = lv_color_hex(0x93A5A0);
 const lv_color_t C_ACCENT = lv_color_hex(0x63E6BE), C_RED = lv_color_hex(0xFF6B7A), C_AMBER=lv_color_hex(0xF3BE62);
-lv_obj_t *g_work, *g_idle, *g_project, *g_session_title, *g_model, *g_phase, *g_detail, *g_plan, *g_duration, *g_sessions;
+lv_obj_t *g_work, *g_idle, *g_project, *g_session_title, *g_model, *g_phase, *g_detail, *g_plan, *g_duration;
 lv_obj_t *g_dot, *g_position, *g_battery, *g_icon, *g_anim, *g_alert, *g_pending;
 lv_obj_t *g_brand,*g_work_status;
 WorkNavigation g_navigation;
@@ -203,10 +203,9 @@ void buildWork() {
     g_phase=label(g_work,12,121,174,&font_cn_24,C_FG);
     g_work_status=label(g_work,12,150,216,&font_cn_16,C_MUTED);
     g_detail=label(g_work,12,151,174,&font_cn_16,C_MUTED);
-    g_plan=label(g_work,12,173,216,&font_cn_16,C_MUTED);
+    g_plan=label(g_work,12,193,216,&font_cn_16,C_MUTED);
     lv_label_set_long_mode(g_plan,LV_LABEL_LONG_SCROLL_CIRCULAR);
-    g_duration=label(g_work,12,196,216,&font_cn_16,C_FG);
-    g_sessions=label(g_work,12,217,216,&font_cn_16,C_MUTED);
+    g_duration=label(g_work,12,217,216,&font_cn_16,C_FG);   // 本轮时长与会话计数合并一行，正文可占 3 行
     g_icon=lv_image_create(g_work); lv_obj_set_pos(g_icon,188,120);
     g_anim=lv_animimg_create(g_work); lv_obj_set_pos(g_anim,188,120); lv_obj_set_size(g_anim,40,40);
     lv_animimg_set_duration(g_anim,1200); lv_animimg_set_repeat_count(g_anim,LV_ANIM_REPEAT_INFINITE);
@@ -262,7 +261,10 @@ void applyWork(const LvglUiModel& m, int index) {
     const WorkSession& s=valid?m.work[index]:fallback;
     const Brand& brand=brandFor(s.client_id);
     applyBrand(s.client_id);
-    setText(g_project,valid && s.project[0]?s.project:"等待会话信息");
+    // 两台主机同时有会话时，项目行前加主机短名，区分会话来自哪台电脑。
+    const char* project=valid && s.project[0]?s.project:"等待会话信息";
+    if(s.host[0]) snprintf(buf,sizeof(buf),"%s · %s",s.host,project); else snprintf(buf,sizeof(buf),"%s",project);
+    setText(g_project,buf);
     setSessionTitle(s.session_title[0]?s.session_title:"未命名会话");
     char context[8];
     if((s.flags&4) && s.ctx_pct<=100) snprintf(context,sizeof(context),"%u%%",s.ctx_pct);
@@ -322,8 +324,8 @@ void applyWork(const LvglUiModel& m, int index) {
     else body[0]=0;
     const bool plan=!card && (s.flags&2);
     lv_obj_set_y(g_detail,attention?173:151);
-    lv_obj_set_width(g_detail,card?216:174);lv_obj_set_height(g_detail,attention?57:result?60:plan?19:40);
-    lv_label_set_long_mode(g_detail,plan?LV_LABEL_LONG_SCROLL_CIRCULAR:LV_LABEL_LONG_DOT);
+    lv_obj_set_width(g_detail,card?216:174);lv_obj_set_height(g_detail,attention?57:plan?40:60);
+    lv_label_set_long_mode(g_detail,LV_LABEL_LONG_DOT);   // 有计划时也是 2 行省略，不滚动
     const uint8_t body_mode=attention?1:result?2:0;
     if(card || body_mode!=g_body_mode || s.key!=g_body_key || m.now_ms-g_body_at>=5000 || !g_body_cache[0]) {
         if(std::strcmp(g_body_cache,body)){std::snprintf(g_body_cache,sizeof(g_body_cache),"%s",body);lv_label_set_text(g_detail,body);}
@@ -332,22 +334,29 @@ void applyWork(const LvglUiModel& m, int index) {
     if(plan)snprintf(buf,sizeof(buf),"步骤 %u/%u %s",s.plan_done,s.plan_total,s.step);
     else buf[0]=0;
     setText(g_plan,buf);
-    lv_obj_set_y(g_duration,card?217:196);
     if(attention)lv_obj_add_flag(g_duration,LV_OBJ_FLAG_HIDDEN);else lv_obj_remove_flag(g_duration,LV_OBJ_FLAG_HIDDEN);
-    if(card)lv_obj_add_flag(g_sessions,LV_OBJ_FLAG_HIDDEN);else lv_obj_remove_flag(g_sessions,LV_OBJ_FLAG_HIDDEN);
     if(s.flags&1) {
         uint32_t sec=s.elapsed_s;
         if(s.state!=kAppStateIdle && m.now_ms>=m.work_capture_ms) sec+=(m.now_ms-m.work_capture_ms)/1000;
         if(sec<3600) snprintf(buf,sizeof(buf),"本轮 %um%02us",unsigned(sec/60),unsigned(sec%60));
         else snprintf(buf,sizeof(buf),"本轮 %uh%02um",unsigned(sec/3600),unsigned((sec/60)%60));
     } else snprintf(buf,sizeof(buf),"本轮 --");
-    setText(g_duration,buf);
     char state_line[160];
     if(attention)snprintf(state_line,sizeof(state_line),"%s / %s",phaseName(s),buf);else state_line[0]=0;
     setText(g_work_status,state_line);
-    if(g_navigation.manual)snprintf(buf,sizeof(buf),"手动保持  短按继续");
-    else snprintf(buf,sizeof(buf),"%u 会话  %u 忙碌",m.total_sessions,m.busy_sessions);
-    setText(g_sessions,buf);
+    // 结果卡只显示时长；工作页在同一行追加会话计数（手动保持时改为提示），放不下时去掉空格。
+    if(!card) {
+        char line[96];
+        if(g_navigation.manual) snprintf(line,sizeof(line),"%s · 手动保持 短按继续",buf);
+        else snprintf(line,sizeof(line),"%s · %u 会话 %u 忙碌",buf,m.total_sessions,m.busy_sessions);
+        lv_point_t size;lv_text_get_size(&size,line,&font_cn_16,0,0,LV_COORD_MAX,LV_TEXT_FLAG_NONE);
+        if(size.x>216) {
+            if(g_navigation.manual) snprintf(line,sizeof(line),"%s · 手动保持",buf);
+            else snprintf(line,sizeof(line),"%s · %u会话%u忙碌",buf,m.total_sessions,m.busy_sessions);
+        }
+        snprintf(buf,sizeof(buf),"%s",line);
+    }
+    setText(g_duration,buf);
     if(waiting) buf[0]=0;
     else if(valid) snprintf(buf,sizeof(buf),"%u/%u",index+1,m.work_count); else snprintf(buf,sizeof(buf),"--");
     setText(g_position,buf);
