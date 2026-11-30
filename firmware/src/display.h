@@ -28,6 +28,8 @@ void displayOtaProgress(uint32_t received, uint32_t total);
 // Returns true while OTA-mode is active (between displayBeginOta() and the
 // device's reboot). The main loop uses this to skip LVGL ticking.
 bool displayIsOtaActive();
+// 主循环看到 OTA 后调用：确认已停止 LVGL，BLE 任务随后才独占屏幕。
+void displayOtaPark();
 
 }  // namespace cc_hud
 

@@ -28,6 +28,9 @@ TAG_SESSION_ENTRY        = 0x61
 TAG_UNIX_TS              = 0x80
 TAG_UTC_OFFSET_MIN       = 0x81
 TAG_STATUS_STRING        = 0x84
+# 客户端 / 主机域(0xA0-0xBF):多主机共用设备时按主机合并、按来源存额度
+TAG_CLIENT_ID            = 0xA0
+TAG_HOST_ID              = 0xA2
 
 MSG_V7_TLV = 0x0B
 
@@ -76,13 +79,18 @@ def encode_state_0x07(state_code: int, detail: str, total: int, busy: int) -> by
     return base
 
 
+def host_fields(host_id: int | None) -> list[tuple[int, bytes]]:
+    """主机 ID 字段；None 表示不带(兼容旧调用)。"""
+    return [] if host_id is None else [tlv_u32(TAG_HOST_ID, host_id)]
+
+
 def encode_v7_state(state_code: int, detail: str, total: int, busy: int,
-                    kind: str = "none", sessions=None) -> bytes:
+                    kind: str = "none", sessions=None, host_id: int | None = None) -> bytes:
     """v7 状态帧:AGG_STATE + 工具名 + 会话计数 + 介入类型(第 3 层)。
 
     取代旧 0x07,让状态/介入信息也走统一 TLV 帧。kind 为介入类型字符串。
     """
-    fields = [
+    fields = host_fields(host_id) + [
         tlv_u8(TAG_AGG_STATE, state_code),
         tlv_u8(TAG_TOTAL_SESSIONS, min(255, max(0, total))),
         tlv_u8(TAG_BUSY_SESSIONS, min(255, max(0, busy))),
@@ -150,9 +158,12 @@ def utf8_bytes(value: str, limit: int) -> bytes:
     return (value or "").encode("utf-8", errors="replace")[:limit].decode("utf-8", errors="ignore").encode("utf-8")
 
 
-def encode_work_frames(rows: list[dict], generation: int) -> list[bytes]:
+def encode_work_frames(rows: list[dict], generation: int, host_id: int | None = None) -> list[bytes]:
     rows = rows[:8]
-    common = [tlv_u32(TAG_WORK_GENERATION, generation), tlv_u8(TAG_WORK_COUNT, len(rows))]
+    # 代次号必须在最前：BleLink 依据帧头后 0x63 判断是否回读。
+    common = ([tlv_u32(TAG_WORK_GENERATION, generation)] + host_fields(host_id) +
+              [tlv_u8(TAG_WORK_COUNT, len(rows))])
+    overhead = 4 + sum(2 + len(v) for _, v in common) + 2
     if not rows:
         return [encode_v7(common)]
     frames = []
@@ -174,7 +185,7 @@ def encode_work_frames(rows: list[dict], generation: int) -> list[bytes]:
                         min(255,max(0,row.get("pending_questions",0)))])
         short_id = utf8_bytes(row.get("short_id", ""), 12)
         # 保留已有字段容量，标题使用当前 BLE 帧剩余空间，UTF-8 边界截断。
-        title_budget = min(144, 244 - 15 - len(value) - 2 - len(short_id))
+        title_budget = min(144, 244 - overhead - len(value) - 2 - len(short_id))
         title = utf8_bytes(row.get("session_title", ""), title_budget)
         for text in (title, short_id):
             value += bytes([len(text)]) + text

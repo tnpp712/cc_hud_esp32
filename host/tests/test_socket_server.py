@@ -43,3 +43,23 @@ async def test_status_is_read_only(tmp_path):
         writer.close();await writer.wait_closed()
         assert received==[]
     finally:await srv.stop()
+
+
+@pytest.mark.asyncio
+async def test_large_payload_line_is_not_dropped(tmp_path):
+    received = []
+    async def on_events(evs): received.extend(evs)
+    reg = AdapterRegistry(); reg.register(ClaudeAdapter())
+    sock = str(tmp_path / "big.sock")
+    srv = SocketServer(sock, on_events, reg)
+    await srv.start()
+    try:
+        r, w = await asyncio.open_unix_connection(sock)
+        payload = {"session_id": "s1", "tool_name": "Read", "tool_use_id": "t1",
+                   "tool_response": {"content": "x" * 200_000}}
+        w.write((json.dumps({"client": "claude", "event": "PostToolUse", "payload": payload}) + "\n").encode())
+        await w.drain(); w.close()
+        await asyncio.sleep(0.2)
+    finally:
+        await srv.stop()
+    assert any(e.detail == "Read" for e in received)

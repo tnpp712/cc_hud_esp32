@@ -31,6 +31,14 @@ V7Result parseV7Tlv(const uint8_t* buf, size_t len, V7Fields& out) {
         const uint8_t* v = buf + i + 2;
 
         switch (tag) {
+            case kV7TagHostId:
+                if (l != 4) return V7_ERR_LEN;
+                out.has_host_id = true; out.host_id = rdU32(v);
+                break;
+            case kV7TagClientId:
+                if (l != 1) return V7_ERR_LEN;
+                out.has_client_id = true; out.client_id = v[0];
+                break;
             case kV7TagWorkGeneration:
                 if (l != 4) return V7_ERR_LEN;
                 out.has_work_generation = true; out.work_generation = rdU32(v);

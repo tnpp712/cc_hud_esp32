@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""生成 Codex HUD 自绘终端图标、工具图标及光标动画，不依赖外部图片。"""
+"""生成 HUD 自绘终端图标、工具图标及思考动画（Codex 光标、Antigravity 轨道），不依赖外部图片。
+
+用法：python tools/generate_hud_assets.py [antigravity]
+不带参数重新生成全部资源；带 antigravity 只生成 src/antigravity_frames.h。
+"""
+import math
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -7,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCALE = 4
 ACCENT = "#63e6be"
 WHITE = "#effaf5"
+ORBIT = "#8ab4f8"   # Antigravity 品牌强调色（与固件 lvgl_ui.cpp 品牌表一致）
 
 
 def render(kind, frame=0):
@@ -40,6 +47,13 @@ def render(kind, frame=0):
         d.ellipse((4*SCALE,4*SCALE,36*SCALE,36*SCALE),outline=WHITE,width=2*SCALE)
         d.ellipse((13*SCALE,4*SCALE,27*SCALE,36*SCALE),outline=ACCENT,width=2*SCALE)
         line([(5,15),(35,15)]);line([(5,25),(35,25)])
+    elif kind == "orbit":
+        # 倾斜轨道环 + 中心星体 + 沿轨道运行的卫星，12 帧一圈。
+        d.ellipse((5*SCALE, 13*SCALE, 35*SCALE, 27*SCALE), outline=WHITE, width=2*SCALE)
+        d.ellipse((15*SCALE, 15*SCALE, 25*SCALE, 25*SCALE), fill=ORBIT)
+        angle = 2 * math.pi * frame / 12
+        x, y = 20 + 15 * math.cos(angle), 20 + 7 * math.sin(angle)
+        d.ellipse(((x-3)*SCALE, (y-3)*SCALE, (x+3)*SCALE, (y+3)*SCALE), fill=ORBIT, outline=WHITE, width=SCALE)
     elif kind == "skill":
         line([(23,3),(9,23),(19,23),(16,37),(32,16),(22,16),(23,3)],WHITE)
     else:
@@ -55,8 +69,17 @@ def pixels(im):
     return "\n".join("    "+",".join(f"0x{x:04x}" for x in values[i:i+40])+"," for i in range(0,len(values),40))
 
 
+HEADER="// 由 tools/generate_hud_assets.py 生成。\n#pragma once\n#include <cstdint>\n"
+
+
+def antigravity():
+    frames=[render('orbit',n) for n in range(12)]
+    (ROOT/'src/antigravity_frames.h').write_text(HEADER+'constexpr int kOrbitFrameW=40, kOrbitFrameH=40, kOrbitFrameCount=12;\nconstexpr uint16_t kOrbitFrames[12][1600]={\n'+',\n'.join('{\n'+pixels(im)+'\n}' for im in frames)+'\n};\n')
+
+
 def main():
-    header="// 由 tools/generate_codex_assets.py 生成。\n#pragma once\n#include <cstdint>\n"
+    header=HEADER
+    antigravity()
     (ROOT/'src/logo_brand.h').write_text(header+'constexpr int kLogoW=40, kLogoH=40;\nconstexpr uint16_t kLogo[1600]={\n'+pixels(render('logo'))+'\n};\n')
     frames=[render('terminal',n) for n in range(12)]
     (ROOT/'src/codex_frames.h').write_text(header+'constexpr int kCodexFrameW=40, kCodexFrameH=40, kCodexFrameCount=12;\nconstexpr uint16_t kCodexFrames[12][1600]={\n'+',\n'.join('{\n'+pixels(im)+'\n}' for im in frames)+'\n};\n')
@@ -69,7 +92,8 @@ def main():
     (ROOT/'src/tool_icons.h').write_text(header+'constexpr int kIconW=40, kIconH=40, kIconCount=10;\nconstexpr uint16_t kIcons[10][1600]={\n'+',\n'.join('{\n'+pixels(im)+'\n}' for im in icons)+'\n};\n'+mapping)
     preview=Image.new('RGB',(440,80),'black')
     for i,im in enumerate([render('logo')]+icons):preview.paste(im.resize((40,40)),(i*40,20))
-    preview.save(ROOT/'tools/codex-preview.png')
+    preview.save(ROOT/'tools/hud-assets-preview.png')
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    antigravity() if sys.argv[1:]==['antigravity'] else main()

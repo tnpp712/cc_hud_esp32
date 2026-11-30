@@ -33,8 +33,8 @@ class SocketServer:
             evs = self._registry.normalize(raw)
             if evs:
                 await self._on_events(evs)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            pass                                  # 脏行忽略,不崩溃
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+            pass                                  # 脏行或超长行忽略,不崩溃
         finally:
             writer.close()
             await writer.wait_closed()
@@ -45,7 +45,8 @@ class SocketServer:
         parent = os.path.dirname(self._path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        self._server = await asyncio.start_unix_server(self._handle, path=self._path)
+        # 默认 64 KiB 行上限会丢弃大 payload；hook 已瘦身，此处仍放宽兜底。
+        self._server = await asyncio.start_unix_server(self._handle, path=self._path, limit=4 * 1024 * 1024)
 
     async def stop(self) -> None:
         if self._server:

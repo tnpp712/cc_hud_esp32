@@ -60,13 +60,13 @@ class ActivityTracker:
                                brief(p.get('message')) or ('本轮已中断' if kind=='turn_aborted' else '本轮执行失败'))
 
     @staticmethod
-    def _result(row):
+    def _result(row, brand='Codex'):
         parts=[]
         if row.get('files'):parts.append(f"变更 {len(row['files'])} 个文件")
         tests=row.get('tests',[])
         if tests:parts.append(f"测试命令 {sum(tests)}/{len(tests)} 成功")
         if row.get('final'):parts.append(row['final'])
-        return '；'.join(parts) or '本轮结束，可在 Codex 查看结果'
+        return '；'.join(parts) or f'本轮结束，可在 {brand} 查看结果'
 
     def snapshot(self, sid):
         row=self.rows.get(sid,{})

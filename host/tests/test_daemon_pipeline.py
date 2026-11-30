@@ -82,3 +82,53 @@ async def test_codex_missing_quota_does_not_reuse_claude_values():
         i += 2 + size
     assert 1 not in tags and 2 not in tags and tags[3] == b"\x07"
     assert tags[12] == b"\x02"
+
+
+def _tags(data):
+    tags, i = {}, 4
+    while i < len(data):
+        tag, size = data[i:i+2]
+        tags[tag] = data[i+2:i+2+size]
+        i += 2 + size
+    return tags
+
+
+@pytest.mark.asyncio
+async def test_v7_frames_carry_host_and_client_ids():
+    ble = SpyBle(); ble.use_v7 = True
+    t = {"v": 1000.0}
+    d = Daemon("addr", "/tmp/x.sock", ble=ble, now=lambda: t["v"], host_id=0x1234567)
+    await d.on_events([CcHudEvent(0, "claude:s1", "state", state="tool", detail="Bash")])
+    assert _tags(ble.sent[-1])[0xA2] == (0x1234567).to_bytes(4, "little")
+    await d.on_events([CcHudEvent(0, "claude:s1", "quota", seven_d_used=8, metrics_valid=2)])
+    tags = _tags(ble.sent[-1])
+    assert tags[0xA0] == b"\x00" and tags[0xA2] == (0x1234567).to_bytes(4, "little") and tags[3] == b"\x08"
+
+
+@pytest.mark.asyncio
+async def test_rate_limited_quota_is_flushed_later_per_client():
+    ble = SpyBle(); ble.use_v7 = True
+    t = {"v": 1000.0}
+    d = Daemon("addr", "/tmp/x.sock", ble=ble, now=lambda: t["v"], host_id=1)
+    await d.on_events([CcHudEvent(0, "c", "quota", seven_d_used=1, metrics_valid=2)])
+    await d.on_events([CcHudEvent(1, "x", "quota", seven_d_used=5, metrics_valid=2)])
+    assert len(ble.sent) == 2                       # 不同来源各自限频
+    t["v"] = 1010.0
+    await d.on_events([CcHudEvent(0, "c", "quota", seven_d_used=2, metrics_valid=2)])
+    assert len(ble.sent) == 2
+    t["v"] = 1031.0
+    await d._flush_quota(t["v"])
+    assert len(ble.sent) == 3 and _tags(ble.sent[-1])[3] == b"\x02"
+
+
+@pytest.mark.asyncio
+async def test_resync_resends_quota_and_claude_sessions_get_short_id(tmp_path):
+    ble = SpyBle(); ble.use_v7 = True
+    d = Daemon("addr", str(tmp_path / "d.sock"), ble=ble, host_id=1)
+    await d.on_events([CcHudEvent(1, "x", "quota", seven_d_used=5, metrics_valid=2)])
+    await d.on_events([CcHudEvent(0, "claude:s1", "state", state="thinking")])
+    ble.sent.clear()
+    await d._resync()
+    assert any(_tags(p).get(0xA0) == b"\x01" for p in ble.sent)
+    assert d._store.work_rows(d._now())[0]["short_id"]
+    for task in d._tasks: task.cancel()

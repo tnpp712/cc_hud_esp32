@@ -94,3 +94,18 @@ def test_codex_merge_preserves_mixed_group():
         "type": "command", "command": "/old/cchud-emit.sh codex Stop"}]}]}}
     result = merge_codex_hooks(root, "/new/cchud-emit.sh")
     assert third in result["hooks"]["Stop"][0]["hooks"]
+
+
+def test_install_keeps_original_statusline_and_padding():
+    from cchud_daemon.cli import original_statusline
+    cur = {"statusLine": {"type": "command", "command": "bash ~/.claude/statusline-command.sh", "padding": 2}}
+    assert original_statusline(cur) == "bash ~/.claude/statusline-command.sh"
+    merged = merge_claude_settings(cur, "/x/cchud-emit.sh")
+    assert merged["statusLine"]["command"] == "/x/cchud-statusline.sh" and merged["statusLine"]["padding"] == 2
+    assert original_statusline(merged) is None       # 重复安装不会把包装脚本当成原命令
+
+
+def test_claude_install_covers_full_lifecycle():
+    events = merge_claude_settings({}, "/x/cchud-emit.sh")["hooks"]
+    for name in ("SessionStart", "PermissionRequest", "PostToolUseFailure", "StopFailure", "SessionEnd"):
+        assert events[name][0]["hooks"][0]["command"].endswith(f"cchud-emit.sh claude {name}")

@@ -1,4 +1,4 @@
-// Codex 工作页：项目、模型、阶段、计划与耗时同屏；空闲进入时钟。
+// 工作页：项目、模型、阶段、计划与耗时同屏，品牌随当前会话来源切换；空闲进入时钟。
 #include <Arduino.h>
 #include <Adafruit_ST7789.h>
 #include <lvgl.h>
@@ -10,6 +10,8 @@
 #include "display.h"
 #include "lvgl_ui.h"
 #include "codex_frames.h"
+#include "claude_star_frames.h"
+#include "antigravity_frames.h"
 #include "tool_icons.h"
 #include "work_navigation.h"
 #include "attention_view.h"
@@ -28,8 +30,23 @@ lv_obj_t *g_dot, *g_position, *g_battery, *g_icon, *g_anim, *g_alert, *g_pending
 lv_obj_t *g_brand,*g_work_status;
 WorkNavigation g_navigation;
 lv_obj_t *g_pet, *g_clock, *g_date, *g_status;
-lv_image_dsc_t g_icon_dsc[kIconCount], g_frame_dsc[kCodexFrameCount];
-const void* g_frames[kCodexFrameCount];
+lv_image_dsc_t g_icon_dsc[kIconCount];
+// 品牌按会话 client_id 索引：0=Claude Code 1=Codex 2=Antigravity。
+struct Brand { const char* name; const char* label; uint32_t color; const uint16_t* frames; int count; };
+const Brand kBrands[] = {
+    {"Claude Code", "Claude", 0xD97757, &kStarFrames[0][0], kStarFrameCount},
+    {"Codex", "Codex", 0x63E6BE, &kCodexFrames[0][0], kCodexFrameCount},
+    {"Antigravity", "Antigravity", 0x8AB4F8, &kOrbitFrames[0][0], kOrbitFrameCount},
+    {"AI 工具", "HUD", 0x63E6BE, &kCodexFrames[0][0], kCodexFrameCount},   // 无会话 / 未知来源
+};
+constexpr int kBrandCount = sizeof(kBrands) / sizeof(kBrands[0]);
+constexpr int kMaxBrandFrames = 12;
+lv_image_dsc_t g_frame_dsc[kBrandCount][kMaxBrandFrames];
+const void* g_frames[kBrandCount][kMaxBrandFrames];
+int g_brand_index = -1;
+constexpr int kNeutralBrand = kBrandCount - 1;
+int brandIndex(uint8_t client) { return client < kNeutralBrand ? client : kNeutralBrand; }
+const Brand& brandFor(uint8_t client) { return kBrands[brandIndex(client)]; }
 WorkSession g_rows[kMaxWorkSessions];
 char g_title_source[sizeof(g_rows[0].session_title)] = {};
 uint8_t g_count = 0;
@@ -165,8 +182,8 @@ void composeIdle(const QuotaSnapshot& q, uint64_t now_ms,
 
 void buildWork() {
     g_work=screen();
-    g_brand=label(g_work,12,8,68,&lv_font_montserrat_14,C_ACCENT);setText(g_brand,"Codex");
-    g_battery=label(g_work,85,8,50,&lv_font_montserrat_14,C_MUTED);
+    g_brand=label(g_work,12,8,96,&lv_font_montserrat_14,C_ACCENT);   // 容纳 "Antigravity"
+    g_battery=label(g_work,112,8,40,&lv_font_montserrat_14,C_MUTED);
     g_position=label(g_work,153,8,55,&lv_font_montserrat_14,C_MUTED);
     g_pending=label(g_work,12,5,200,&font_cn_16,C_RED);
     lv_label_set_long_mode(g_pending,LV_LABEL_LONG_SCROLL_CIRCULAR);
@@ -192,8 +209,17 @@ void buildWork() {
     g_sessions=label(g_work,12,217,216,&font_cn_16,C_MUTED);
     g_icon=lv_image_create(g_work); lv_obj_set_pos(g_icon,188,120);
     g_anim=lv_animimg_create(g_work); lv_obj_set_pos(g_anim,188,120); lv_obj_set_size(g_anim,40,40);
-    lv_animimg_set_src(g_anim,const_cast<const void**>(g_frames),kCodexFrameCount);
     lv_animimg_set_duration(g_anim,1200); lv_animimg_set_repeat_count(g_anim,LV_ANIM_REPEAT_INFINITE);
+}
+// 切换品牌：标签文字 / 颜色与思考动画只在来源变化时更新。
+void applyBrand(uint8_t client) {
+    const int index = brandIndex(client);
+    if (index == g_brand_index) return;
+    g_brand_index = index;
+    const Brand& b = kBrands[index];
+    setText(g_brand, b.label);
+    lv_obj_set_style_text_color(g_brand, lv_color_hex(b.color), 0);
+    lv_animimg_set_src(g_anim, const_cast<const void**>(g_frames[index]), b.count);
     lv_animimg_start(g_anim);
 }
 void buildClock() {
@@ -231,14 +257,42 @@ void applyWork(const LvglUiModel& m, int index) {
     fallback.state=static_cast<uint8_t>(m.app_state<0?kAppStateIdle:m.app_state);
     fallback.phase=fallback.state==kAppStateTool?7:fallback.state;
     fallback.kind=m.app_intervention;
+    fallback.client_id=255;   // 没有会话时不冒充任何工具
     std::strncpy(fallback.detail,m.app_detail,sizeof(fallback.detail)-1);
     const WorkSession& s=valid?m.work[index]:fallback;
+    const Brand& brand=brandFor(s.client_id);
+    applyBrand(s.client_id);
     setText(g_project,valid && s.project[0]?s.project:"等待会话信息");
     setSessionTitle(s.session_title[0]?s.session_title:"未命名会话");
     char context[8];
     if((s.flags&4) && s.ctx_pct<=100) snprintf(context,sizeof(context),"%u%%",s.ctx_pct);
     else snprintf(context,sizeof(context),"--");
-    snprintf(buf,sizeof(buf),"%s / %s / %s",s.model[0]?s.model:"--",s.effort[0]?s.effort:"--",context);
+    // 7D 额度跟随当前会话的来源工具，未知显示 --。
+    char quota[8];
+    const uint8_t pct=s.client_id<kMaxSources?m.source_pct[s.client_id]:kPctUnknown;
+    if(pct!=kPctUnknown) snprintf(quota,sizeof(quota),"%u%%",pct); else snprintf(quota,sizeof(quota),"--");
+    // 按实际宽度逐级压缩，避免整行滚动：完整分隔 → 空格分隔 → 省去思考强度 → 截短模型名，
+    // 保证上下文与 7D 额度始终可见。
+    const char* model=s.model[0]?s.model:"--";
+    const char* effort=s.effort[0]?s.effort:"--";
+    auto fits=[&]{lv_point_t size;lv_text_get_size(&size,buf,&lv_font_montserrat_14,0,0,LV_COORD_MAX,LV_TEXT_FLAG_NONE);return size.x<=216;};
+    bool fitted=false;
+    for(uint8_t level=0;level<3 && !fitted;++level) {
+        if(level==0)snprintf(buf,sizeof(buf),"%s / %s / %s / 7D %s",model,effort,context,quota);
+        else if(level==1)snprintf(buf,sizeof(buf),"%s %s %s 7D %s",model,effort,context,quota);
+        else snprintf(buf,sizeof(buf),"%s %s 7D %s",model,context,quota);
+        fitted=fits();
+    }
+    if(!fitted) {
+        char trimmed[sizeof(s.model)];
+        snprintf(trimmed,sizeof(trimmed),"%s",model);
+        for(size_t n=std::strlen(trimmed);n>1 && !fitted;) {
+            do --n; while(n>1 && (uint8_t(trimmed[n])&0xC0)==0x80);   // 按 UTF-8 字符边界截断
+            trimmed[n]=0;
+            snprintf(buf,sizeof(buf),"%s.. %s 7D %s",trimmed,context,quota);
+            fitted=fits();
+        }
+    }
     setText(g_model,buf);
     const auto counts=attentionCounts(m.work,m.work_count);
     const bool waiting=counts.any();
@@ -253,8 +307,16 @@ void applyWork(const LvglUiModel& m, int index) {
     setText(g_phase,attention?attentionTitle(attention_kind):result?(s.outcome==2?"本轮已中断":s.outcome==3?"执行失败":"本轮结束"):phaseName(s));
     lv_obj_set_style_text_color(g_phase,(attention_kind==kAttentionError || (result && s.outcome==3))?C_RED:attention?C_AMBER:C_FG,0);
     char body[256];
-    if(attention) snprintf(body,sizeof(body),"%s",attention_kind==kAttentionError && s.result[0]?s.result:s.attention[0]?s.attention:attention_kind==kAttentionApproval?"请在 Codex 确认操作":attention_kind==kAttentionError?"请在 Codex 查看错误":attention_kind==kAttentionUnknown?"请在 Codex 查看当前会话":"请在 Codex 回答问题");
-    else if(result)snprintf(body,sizeof(body),"%s",s.result[0]?s.result:s.outcome==2?"本轮已中断":"可在 Codex 查看结果");
+    if(attention) {
+        if(attention_kind==kAttentionError && s.result[0])snprintf(body,sizeof(body),"%s",s.result);
+        else if(s.attention[0])snprintf(body,sizeof(body),"%s",s.attention);
+        else snprintf(body,sizeof(body),"请在 %s %s",brand.name,attention_kind==kAttentionApproval?"确认操作":attention_kind==kAttentionError?"查看错误":attention_kind==kAttentionUnknown?"查看当前会话":"回答问题");
+    }
+    else if(result){
+        if(s.result[0])snprintf(body,sizeof(body),"%s",s.result);
+        else if(s.outcome==2)snprintf(body,sizeof(body),"本轮已中断");
+        else snprintf(body,sizeof(body),"可在 %s 查看结果",brand.name);
+    }
     else if(s.progress[0])snprintf(body,sizeof(body),"%s",s.progress);
     else if(s.detail[0] && std::strcmp(s.detail,"turn-complete"))snprintf(body,sizeof(body),"%s %s",s.state==kAppStateThinking?"最近":"工具",s.detail);
     else body[0]=0;
@@ -308,13 +370,16 @@ void lvglUiInit() {
     lv_display_set_buffers(d,g_buf_a,g_buf_b,sizeof(g_buf_a),LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_obj_set_style_bg_color(lv_screen_active(),lv_color_black(),0);
     for(int i=0;i<kIconCount;++i)imageDescriptor(g_icon_dsc[i],kIcons[i],40,40);
-    for(int i=0;i<kCodexFrameCount;++i){imageDescriptor(g_frame_dsc[i],kCodexFrames[i],40,40);g_frames[i]=&g_frame_dsc[i];}
-    buildWork();buildClock();
+    for(int b=0;b<kBrandCount;++b)
+        for(int i=0;i<kBrands[b].count && i<kMaxBrandFrames;++i){
+            imageDescriptor(g_frame_dsc[b][i],kBrands[b].frames+i*1600,40,40);g_frames[b][i]=&g_frame_dsc[b][i];
+        }
+    buildWork();buildClock();applyBrand(255);
     g_alert=lv_obj_create(lv_layer_top());lv_obj_set_size(g_alert,240,240);lv_obj_set_pos(g_alert,0,0);
     lv_obj_set_style_bg_color(g_alert,C_AMBER,0);lv_obj_set_style_border_width(g_alert,0,0);lv_obj_set_style_radius(g_alert,0,0);
     lv_obj_add_flag(g_alert,LV_OBJ_FLAG_HIDDEN);lv_screen_load(g_work);
     g_last_active=millis();
-    Serial.println("[LVGL] Codex 工作页与时钟页已启动");
+    Serial.println("[LVGL] 工作页与时钟页已启动");
 }
 void lvglUiTick(){lv_timer_handler();}
 void lvglUiFlashAlert(){

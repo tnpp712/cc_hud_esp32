@@ -107,3 +107,34 @@ async def test_unsent_work_snapshot_is_replaced_as_a_whole():
     await asyncio.sleep(0.15)
     await link.stop();task.cancel();await asyncio.gather(task,return_exceptions=True)
     assert [w for c in FakeClient.instances for w in c.writes]==[b'new-a',b'new-b']
+
+
+@pytest.mark.asyncio
+async def test_bad_readback_does_not_reconnect_and_on_connect_runs():
+    """回读解析失败只记录日志，不能当成写失败触发重连；连上后调用补推回调。"""
+    FakeClient.instances.clear()
+    class Services:
+        def get_characteristic(self, uuid): return object()
+    class Client(FakeClient):
+        services = Services()
+        async def read_gatt_char(self, uuid): return b'\x01\x02'   # 长度不足
+    link = BleLink('addr', client_factory=lambda a, t: Client(a))
+    connects = []
+    async def on_connect(): connects.append(1)
+    link.on_connect = on_connect
+    task = asyncio.create_task(link.run())
+    await asyncio.sleep(0.05)
+    await link.enqueue(bytes([0x0B, 0, 0, 1, 0x63, 4, 1, 0, 0, 0, 0x64, 1, 0]))
+    await link.enqueue(b'next')
+    await asyncio.sleep(0.15)
+    await link.stop(); task.cancel(); await asyncio.gather(task, return_exceptions=True)
+    assert connects == [1] and len(FakeClient.instances) == 1
+    assert FakeClient.instances[0].writes[-1] == b'next' and link.device_work is None
+
+
+@pytest.mark.asyncio
+async def test_queue_is_bounded_while_disconnected():
+    link = BleLink('addr')
+    for i in range(200):
+        await link.enqueue(bytes([i]))
+    assert link._queue.qsize() == 64 and link._queue.get_nowait() == bytes([136])

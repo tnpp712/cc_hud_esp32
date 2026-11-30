@@ -9,6 +9,7 @@ import fcntl
 from .daemon import Daemon
 from .adapters.claude import ClaudeAdapter
 from .adapters.codex import CodexAdapter
+from .adapters.antigravity import AntigravityAdapter
 
 
 def render_plist(template: str, *, python: str, home: str,
@@ -58,8 +59,19 @@ def merge_claude_settings(settings: dict, emit_path: str) -> dict:
     s["hooks"] = hooks
     if spec.statusline_wrapper:
         wrapper = os.path.join(os.path.dirname(emit_path), spec.statusline_wrapper)
-        s["statusLine"] = {"type": "command", "command": wrapper, "padding": 0}
+        old = s.get("statusLine") if isinstance(s.get("statusLine"), dict) else {}
+        s["statusLine"] = {"type": "command", "command": shlex.quote(wrapper),
+                           "padding": old.get("padding", 0)}
     return s
+
+
+def original_statusline(settings: dict) -> str | None:
+    """返回用户原有的 statusLine 命令；已是 cchud 包装或不存在时返回 None。"""
+    line = settings.get("statusLine")
+    command = line.get("command") if isinstance(line, dict) else None
+    if isinstance(command, str) and command.strip() and "cchud-statusline.sh" not in command:
+        return command
+    return None
 
 
 def merge_codex_hooks(root: dict, emit_path: str) -> dict:
@@ -85,6 +97,42 @@ def merge_codex_hooks(root: dict, emit_path: str) -> dict:
         hooks[event] = third_party + [entry]
     out["hooks"] = hooks
     return out
+
+
+AGY_HOOK_KEY = "cchud"
+_AGY_TOOL_EVENTS = ("PreToolUse", "PostToolUse")
+
+
+def merge_antigravity_hooks(root: dict, emit_path: str) -> dict:
+    """纯函数:在 ~/.gemini/config/hooks.json 中增改本项目的 hook 名键,其余 hook 原样保留。幂等。
+
+    Antigravity 的顶层键是 hook 名;工具事件需 matcher 包装,其余事件直接是处理器列表。
+    """
+    out = dict(root)
+    entry: dict = {"enabled": True}
+    for event, args in AntigravityAdapter().hook_spec().events.items():
+        handler = {"type": "command", "command": f"{shlex.quote(emit_path)} {args}", "timeout": 5}
+        entry[event] = [{"matcher": "*", "hooks": [handler]}] if event in _AGY_TOOL_EVENTS else [handler]
+    out[AGY_HOOK_KEY] = entry
+    return out
+
+
+def merge_statusline(settings: dict, wrapper: str, client: str) -> dict:
+    """纯函数:把 statusLine 指向包装脚本(带来源参数),保留 padding 等其余字段。"""
+    s = dict(settings)
+    old = s.get("statusLine") if isinstance(s.get("statusLine"), dict) else {}
+    s["statusLine"] = {**old, "type": "command", "command": f"{shlex.quote(wrapper)} {client}"}
+    return s
+
+
+def _save_original_statusline(settings: dict, client: str) -> None:
+    original = original_statusline(settings)
+    if original:
+        path = os.path.join(HOME, ".cchud", f"statusline-{client}.cmd")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(original + "\n")
+        print(f"已保留原 statusLine 命令到 {path}")
 
 
 def _backup_once(path: str) -> None:
@@ -120,7 +168,7 @@ def _install_plist(host_dir: str) -> None:
     print(f"启动服务请执行:launchctl load {plist_dest}")
 
 
-def _install(client: str) -> int:
+def _install(client: str, options: tuple[str, ...] = ()) -> int:
     """安装指定客户端的 hook 配置 + 通用 launchd plist。"""
     host_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     emit = os.path.join(host_dir, "cchud-emit.sh")
@@ -128,6 +176,7 @@ def _install(client: str) -> int:
         cfg = os.path.join(HOME, ".claude", "settings.json")
         cur = json.load(open(cfg)) if os.path.exists(cfg) else {}
         _backup_once(cfg)
+        _save_original_statusline(cur, "claude")   # 包装脚本先渲染用户原状态栏，再投递 daemon
         _write_json_config(cfg, merge_claude_settings(cur, emit))
         print(f"已写入 {cfg}(首次备份 {cfg}.cchud-bak)")
     elif client == "codex":
@@ -137,8 +186,25 @@ def _install(client: str) -> int:
         _write_json_config(cfg, merge_codex_hooks(cur, emit))
         print(f"已写入 {cfg}(首次备份 {cfg}.cchud-bak)")
         print("重启 Codex 后按提示 Trust hooks 生效;勿往 config.toml 写 hooks=true(新版报错)")
+    elif client == "antigravity":
+        # App 与 CLI 共用全局 hooks;不改 ~/.gemini/settings.json(Gemini CLI 的第三方 hooks)。
+        cfg = os.path.join(HOME, ".gemini", "config", "hooks.json")
+        cur = json.load(open(cfg)) if os.path.exists(cfg) else {}
+        _backup_once(cfg)
+        _write_json_config(cfg, merge_antigravity_hooks(cur, emit))
+        print(f"已写入 {cfg}(首次备份 {cfg}.cchud-bak)")
+        if "--with-statusline" in options:
+            # 可选:CLI statusLine 提供模型、上下文与周额度;未保留原命令时状态栏留空。
+            cli_cfg = os.path.join(HOME, ".gemini", "antigravity-cli", "settings.json")
+            cur = json.load(open(cli_cfg)) if os.path.exists(cli_cfg) else {}
+            _backup_once(cli_cfg)
+            _save_original_statusline(cur, "antigravity")
+            wrapper = os.path.join(host_dir, "cchud-statusline.sh")
+            _write_json_config(cli_cfg, merge_statusline(cur, wrapper, "antigravity"))
+            print(f"已写入 {cli_cfg} 的 statusLine")
+        print("新开的 Antigravity 会话生效;CLI 可用 /hooks 查看已加载的 hook")
     else:
-        print(f"未知客户端: {client}(支持 claude / codex)", file=sys.stderr)
+        print(f"未知客户端: {client}(支持 claude / codex / antigravity)", file=sys.stderr)
         return 2
     # macOS 的 launchd 通常没有 BLE 权限；由已授权终端启动常驻进程。
     print("请从具有蓝牙权限的终端运行 daemon。")
@@ -206,13 +272,13 @@ def _daemon() -> int:
 def main(argv: list[str]) -> int:
     """CLI 入口:子命令 daemon / install <client> / status。"""
     if not argv:
-        print("usage: cchud {daemon|install <client>|status}", file=sys.stderr)
+        print("usage: cchud {daemon|install <claude|codex|antigravity> [--with-statusline]|status}", file=sys.stderr)
         return 2
     cmd = argv[0]
     if cmd == "daemon":
         return _daemon()
     if cmd == "install":
-        return _install(argv[1] if len(argv) > 1 else "")
+        return _install(argv[1] if len(argv) > 1 else "", tuple(argv[2:]))
     if cmd == "status":
         return _status()
     print(f"未知命令: {cmd}", file=sys.stderr)

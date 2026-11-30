@@ -24,8 +24,11 @@
 
 namespace cc_hud {
 
-using QuotaWriteHandler        = std::function<void(const QuotaSnapshot& parsed)>;
-using ConnectionChangeHandler  = std::function<void(bool connected)>;
+// 多主机：host 为帧内 HOST_ID（旧主机按连接句柄派生，见 host_merge.h），
+// client 为额度来源工具（0=Claude Code 1=Codex 2=Antigravity）。
+using QuotaWriteHandler        = std::function<void(const QuotaSnapshot& parsed,
+                                                    uint32_t host, uint8_t client)>;
+using ConnectionChangeHandler  = std::function<void(bool connected, uint16_t conn)>;
 // v4 idle write: host pushes wall clock + status string, no quota fields.
 using IdleWriteHandler = std::function<void(uint32_t unix_ts,
                                             int16_t  utc_offset_min,
@@ -36,7 +39,8 @@ using IdleWriteHandler = std::function<void(uint32_t unix_ts,
 // an ASCII tool name when state == kAppStateTool, empty otherwise.
 // total_sessions / busy_sessions are 0 when the host didn't send the
 // optional stage-3 session-count bytes.
-using StateWriteHandler = std::function<void(int8_t state, const char* detail,
+using StateWriteHandler = std::function<void(uint32_t host, uint16_t conn,
+                                             int8_t state, const char* detail,
                                              uint8_t total_sessions,
                                              uint8_t busy_sessions,
                                              uint8_t intervention_kind,
@@ -45,9 +49,10 @@ using StateWriteHandler = std::function<void(int8_t state, const char* detail,
 // v9 WiFi-credentials write. Empty `ssid` means "clear creds / disable WiFi".
 using WifiWriteHandler  = std::function<void(const char* ssid,
                                              const char* password)>;
-using WorkWriteHandler = std::function<void(const V7Fields&)>;
-void bleSetWorkHandler(const WorkWriteHandler& handler);
-void bleUpdateWorkReadback(const WorkSession* first, uint8_t count);
+using WorkWriteHandler = std::function<void(const V7Fields&, uint32_t host, uint16_t conn)>;
+// 工作页回读按连接返回该主机自己发布的首条会话；note=true 时返回文字卡片。
+using WorkReadbackProvider = std::function<size_t(uint16_t conn, bool note, uint8_t* out)>;
+void bleSetWorkHandler(const WorkWriteHandler& handler, const WorkReadbackProvider& readback);
 
 // Initialise NimBLE, build the quota GATT service, and configure advertising
 // metadata. DOES NOT start advertising — that's separated out so additional

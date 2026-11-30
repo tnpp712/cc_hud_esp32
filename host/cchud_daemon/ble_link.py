@@ -7,6 +7,7 @@ QUOTA_CHAR = "12345678-aaaa-bbbb-cccc-1234567890a1"
 NOTE_READBACK_CHAR = "12345678-aaaa-bbbb-cccc-1234567890a5"
 WORK_READBACK_CHAR = "12345678-aaaa-bbbb-cccc-1234567890a4"
 _log = logging.getLogger("cchud.ble")
+_QUEUE_LIMIT = 64
 
 
 def _default_factory(address: str, timeout: float):
@@ -28,8 +29,12 @@ class BleLink:
         self.connected = False
         self._snapshot = None
         self.device_work = None
+        self.on_connect = None          # 连上后回调(daemon 用于补推当前状态)
 
     async def enqueue(self, payload: bytes) -> None:
+        # 断线期间只保留最近的帧；重连后 daemon 会补推完整当前状态。
+        while self._queue.qsize() >= _QUEUE_LIMIT:
+            self._queue.get_nowait()
         await self._queue.put(payload)
 
     async def enqueue_snapshot(self, frames: list[bytes]) -> None:
@@ -47,6 +52,8 @@ class BleLink:
                     self.device_work = None
                     _log.info("BLE 已连接：%s", self._address)
                     backoff = 0.5                      # 连上即重置退避
+                    if self.on_connect is not None:
+                        await self.on_connect()
                     while not self._stop.is_set():
                         try:
                             if pending is not None:
@@ -70,12 +77,7 @@ class BleLink:
                             await client.write_gatt_char(QUOTA_CHAR, payload, response=True)
                             pending = None
                             if not batch and payload[0] == 0x0B and bytes([0x63, 4]) in payload[:8]:
-                                services = getattr(client, "services", None)
-                                if services and services.get_characteristic(WORK_READBACK_CHAR):
-                                    self.device_work = decode_work_readback(bytes(await client.read_gatt_char(WORK_READBACK_CHAR)))
-                                    if services.get_characteristic(NOTE_READBACK_CHAR):
-                                        note=decode_note_readback(bytes(await client.read_gatt_char(NOTE_READBACK_CHAR)))
-                                        if note.get('key')==self.device_work.get('key'):self.device_work.update(note)
+                                await self._readback(client)
                         except asyncio.CancelledError:
                             raise
                         except Exception as exc:
@@ -91,6 +93,21 @@ class BleLink:
             if not self._stop.is_set():
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30.0)
+
+    async def _readback(self, client) -> None:
+        """回读仅用于诊断；解析失败(例如多主机回读交错)不能当成写失败而触发重连。"""
+        services = getattr(client, "services", None)
+        if not (services and services.get_characteristic(WORK_READBACK_CHAR)):
+            return
+        try:
+            self.device_work = decode_work_readback(bytes(await client.read_gatt_char(WORK_READBACK_CHAR)))
+            if services.get_characteristic(NOTE_READBACK_CHAR):
+                note = decode_note_readback(bytes(await client.read_gatt_char(NOTE_READBACK_CHAR)))
+                if note.get('key') == self.device_work.get('key'):
+                    self.device_work.update(note)
+        except ValueError as exc:
+            self.device_work = None
+            _log.info("设备工作回读无法解析，忽略：%s", exc)
 
     async def stop(self) -> None:
         self._stop.set()

@@ -1,4 +1,4 @@
-// 由 tools/generate_codex_assets.py 生成。
+// 由 tools/generate_hud_assets.py 生成。
 #pragma once
 #include <cstdint>
 constexpr int kLogoW=40, kLogoH=40;

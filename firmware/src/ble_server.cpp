@@ -16,6 +16,7 @@ extern "C" {
 #include <cstddef>
 
 #include "config.h"
+#include "host_merge.h"
 #include "v7_tlv.h"
 
 namespace cc_hud {
@@ -29,6 +30,7 @@ IdleWriteHandler        g_on_idle;
 StateWriteHandler       g_on_state;
 WifiWriteHandler        g_on_wifi;
 WorkWriteHandler        g_on_work;
+WorkReadbackProvider    g_on_readback;
 
 // Handles owned by the NimBLE stack. We keep raw pointers to push notifies.
 NimBLEServer*         g_server      = nullptr;
@@ -59,7 +61,10 @@ inline uint32_t leU32(const uint8_t* buf, size_t offset) {
 // --------------------------------------------------------------- callbacks --
 class QuotaCallbacks final : public NimBLECharacteristicCallbacks {
 public:
-    void onWrite(NimBLECharacteristic* chr) override {
+    void onWrite(NimBLECharacteristic* chr, ble_gap_conn_desc* desc) override {
+        // 写入来源连接：v7 帧以 HOST_ID 识别主机，其余旧协议按连接句柄派生主机号。
+        const uint16_t conn   = desc ? desc->conn_handle : 0xFFFF;
+        const uint32_t legacy = hostKey(false, 0, conn);
         const std::string& value = chr->getValue();
         const size_t        len   = value.length();
         const auto*         data  = reinterpret_cast<const uint8_t*>(value.data());
@@ -154,7 +159,7 @@ public:
                           static_cast<unsigned>(st), detail,
                           static_cast<unsigned>(busy_sessions),
                           static_cast<unsigned>(total_sessions));
-            if (g_on_state) g_on_state(static_cast<int8_t>(st), detail,
+            if (g_on_state) g_on_state(legacy, conn, static_cast<int8_t>(st), detail,
                                        total_sessions, busy_sessions,
                                        /*intervention_kind=*/0,
                                        /*sessions=*/nullptr, /*count=*/0);  // 旧 0x07 无介入/列表
@@ -220,7 +225,7 @@ public:
             // NimBLE 在同一任务中串行调用写入回调，复用缓冲以避免大栈帧。
             static V7Fields f;
             std::memset(&f,0,sizeof(f));
-            f.metrics_valid=0x3F;f.work.ctx_pct=255;f.work.client_id=1;
+            f.metrics_valid=0x3F;f.work.ctx_pct=255;f.work.client_id=1;f.client_id=1;
             V7Result rc = parseV7Tlv(data, len, f);
             if (rc != V7_OK) {
                 // 分片(V7_ERR_FRAGMENT)与越界(V7_ERR_LEN)均报长度错误;
@@ -228,8 +233,9 @@ public:
                 bleNotifyState(kStateErrLen);
                 return;
             }
+            const uint32_t host = hostKey(f.has_host_id, f.host_id, conn);
             // 额度/成本类 → QuotaSnapshot
-            if (f.has_work_generation && f.has_work_count && g_on_work) g_on_work(f);
+            if (f.has_work_generation && f.has_work_count && g_on_work) g_on_work(f, host, conn);
             if (f.has_five_h_used || f.has_seven_d_used || f.has_title || f.has_cost || f.has_metrics_valid) {
                 QuotaSnapshot q;
                 q.metrics_valid = f.metrics_valid;
@@ -243,15 +249,15 @@ public:
                 q.ctx_pct        = f.ctx_pct;
                 q.lines_added    = f.lines_added;
                 q.lines_removed  = f.lines_removed;
-                std::strncpy(q.title, f.has_title ? f.title : "Codex",
+                std::strncpy(q.title, f.has_title ? f.title : "",
                              sizeof(q.title) - 1);
                 q.title[sizeof(q.title) - 1] = '\0';
                 q.last_update_ms = static_cast<uint64_t>(millis());
-                if (g_on_write) g_on_write(q);
+                if (g_on_write) g_on_write(q, host, f.client_id);
             }
             // 状态类 → g_on_state
             if (f.has_agg_state) {
-                if (g_on_state) g_on_state(static_cast<int8_t>(f.agg_state),
+                if (g_on_state) g_on_state(host, conn, static_cast<int8_t>(f.agg_state),
                                            f.tool, f.total_sessions, f.busy_sessions,
                                            f.intervention_kind,
                                            f.sessions, f.session_count);
@@ -302,8 +308,7 @@ public:
         } else {
             // v1 / v2 layout. Default mode = subscription, default title.
             parsed.mode    = kSnapshotModeSubscription;
-            std::strncpy(parsed.title, "Codex", sizeof(parsed.title) - 1);
-            parsed.title[sizeof(parsed.title) - 1] = '\0';
+            parsed.title[0] = '\0';
             parsed.used_5h        = leU16(data, 1);
             parsed.limit_5h       = leU16(data, 3);
             parsed.used_7d        = leU16(data, 5);
@@ -317,53 +322,58 @@ public:
         parsed.last_update_ms = static_cast<uint64_t>(millis());
 
         if (g_on_write) {
-            g_on_write(parsed);
+            g_on_write(parsed, legacy, /*client=*/1);
         }
         bleNotifyState(kStateOk);
     }
 };
 
+// 工作页 / 卡片回读：按发起读取的连接返回该主机自己发布的数据，多主机互不串读。
+class ReadbackCallbacks final : public NimBLECharacteristicCallbacks {
+public:
+    explicit ReadbackCallbacks(bool note) : note_(note) {}
+    void onRead(NimBLECharacteristic* chr, ble_gap_conn_desc* desc) override {
+        static uint8_t data[464];   // NimBLE 任务串行调用，复用缓冲避免大栈帧
+        data[0] = 0;
+        size_t size = 1;
+        if (g_on_readback) size = g_on_readback(desc ? desc->conn_handle : 0xFFFF, note_, data);
+        chr->setValue(data, size);
+    }
+private:
+    bool note_;
+};
+
 class ServerCallbacks final : public NimBLEServerCallbacks {
 public:
-    void onConnect(NimBLEServer* server) override {
+    void onConnect(NimBLEServer* server, ble_gap_conn_desc* desc) override {
+        const uint16_t conn = desc->conn_handle;
         g_connected = true;
-        Serial.println("[BLE] connected");
+        Serial.printf("[BLE] connected conn=%u total=%u\n", static_cast<unsigned>(conn),
+                      static_cast<unsigned>(server->getConnectedCount()));
 
-        // Request BLE 5.0 LE 2M PHY: doubles raw PHY rate from 1 Mbps
-        // to 2 Mbps. macOS / iOS hosts generally accept (BLE 5.0+).
-        // Also ask for the maximum LL packet length (DLE) for fewer
-        // per-packet overheads.
-        if (server->getConnectedCount() > 0) {
-            NimBLEConnInfo info = server->getPeerInfo(0);
-            const uint16_t conn = info.getConnHandle();
-
-            // Data Length Extension: 251 byte LL packets at 2120 µs air-time.
-            int rc = ble_gap_set_data_len(conn, 251, 2120);
-            Serial.printf("[BLE] set_data_len rc=%d\n", rc);
-
-            // PHY upgrade: prefer 2M for both directions.
-            rc = ble_gap_set_prefered_le_phy(conn,
-                                              BLE_GAP_LE_PHY_2M_MASK,
-                                              BLE_GAP_LE_PHY_2M_MASK,
-                                              0);
-            Serial.printf("[BLE] request 2M PHY rc=%d (0 = OK, peer may decline)\n", rc);
-        }
+        // 按本次连接句柄申请 DLE（251 字节 LL 包）与 LE 2M PHY；macOS 一般接受。
+        int rc = ble_gap_set_data_len(conn, 251, 2120);
+        Serial.printf("[BLE] set_data_len rc=%d\n", rc);
+        rc = ble_gap_set_prefered_le_phy(conn, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
+        Serial.printf("[BLE] request 2M PHY rc=%d (0 = OK, peer may decline)\n", rc);
 
         if (g_on_conn) {
-            g_on_conn(true);
+            g_on_conn(true, conn);
+        }
+        // 多主机共用：连接数未满时继续广播，让另一台 Mac 也能发现并连接。
+        if (server->getConnectedCount() < CONFIG_BT_NIMBLE_MAX_CONNECTIONS) {
+            NimBLEDevice::startAdvertising();
         }
     }
 
-    void onDisconnect(NimBLEServer* server) override {
-        (void)server;
-        g_connected = false;
-        Serial.println("[BLE] disconnected");
+    void onDisconnect(NimBLEServer* server, ble_gap_conn_desc* desc) override {
+        g_connected = server->getConnectedCount() > 0;
+        Serial.printf("[BLE] disconnected conn=%u remain=%u\n", static_cast<unsigned>(desc->conn_handle),
+                      static_cast<unsigned>(server->getConnectedCount()));
         if (g_on_conn) {
-            g_on_conn(false);
+            g_on_conn(false, desc->conn_handle);
         }
-        // Resume advertising so the next host can pair without a reboot.
-        NimBLEDevice::startAdvertising();
-        Serial.println("[BLE] adv restarted");
+        // 库在断开后自动恢复广播（advertiseOnDisconnect 默认开启）。
     }
 };
 
@@ -372,14 +382,16 @@ class HealthCallbacks final : public NimBLECharacteristicCallbacks {
 public:
     void onRead(NimBLECharacteristic* chr) override {
         char text[160];
-        std::snprintf(text,sizeof(text),"{\"uptime_ms\":%lu,\"reset_reason\":%d,\"free_heap\":%u,\"stack_margin\":%u}",
+        std::snprintf(text,sizeof(text),"{\"uptime_ms\":%lu,\"reset_reason\":%d,\"free_heap\":%u,\"stack_margin\":%u,\"conns\":%u}",
                       static_cast<unsigned long>(millis()),static_cast<int>(esp_reset_reason()),
-                      static_cast<unsigned>(ESP.getFreeHeap()),static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+                      static_cast<unsigned>(ESP.getFreeHeap()),static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
+                      static_cast<unsigned>(g_server ? g_server->getConnectedCount() : 0));
         chr->setValue(reinterpret_cast<const uint8_t*>(text),std::strlen(text));
     }
 };
 HealthCallbacks g_health_cb;
 QuotaCallbacks  g_quota_cb;
+ReadbackCallbacks g_work_readback_cb(false), g_note_readback_cb(true);
 ServerCallbacks g_server_cb;
 
 }  // namespace
@@ -430,8 +442,10 @@ void bleServerInit(const QuotaWriteHandler&       on_write,
         "12345678-aaaa-bbbb-cccc-1234567890a4", NIMBLE_PROPERTY::READ);
     const uint8_t empty = 0;
     g_work_readback->setValue(&empty, 1);
+    g_work_readback->setCallbacks(&g_work_readback_cb);
     g_note_readback=service->createCharacteristic("12345678-aaaa-bbbb-cccc-1234567890a5",NIMBLE_PROPERTY::READ);
     g_note_readback->setValue(&empty,1);
+    g_note_readback->setCallbacks(&g_note_readback_cb);
     auto* health=service->createCharacteristic("12345678-aaaa-bbbb-cccc-1234567890a6",NIMBLE_PROPERTY::READ);
     health->setCallbacks(&g_health_cb);
 
@@ -454,15 +468,9 @@ void bleStartAdvertising() {
     Serial.println("[BLE] adv started");
 }
 
-void bleSetWorkHandler(const WorkWriteHandler& handler) { g_on_work = handler; }
-void bleUpdateWorkReadback(const WorkSession* first, uint8_t count) {
-    if (!g_work_readback) return;
-    static uint8_t data[384];
-    const size_t size=workReadback(first,count,data);
-    g_work_readback->setValue(data,size);
-    static uint8_t notes[464];
-    const size_t note_size=noteReadback(first,count,notes);
-    if(g_note_readback)g_note_readback->setValue(notes,note_size);
+void bleSetWorkHandler(const WorkWriteHandler& handler, const WorkReadbackProvider& readback) {
+    g_on_work = handler;
+    g_on_readback = readback;
 }
 
 bool bleIsConnected() {

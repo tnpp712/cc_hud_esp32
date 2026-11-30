@@ -32,6 +32,8 @@
 
 #include "config.h"
 
+extern TaskHandle_t loopTaskHandle;   // Arduino 核心 main.cpp 定义的 loop 任务句柄
+
 namespace cc_hud {
 
 namespace {
@@ -109,6 +111,7 @@ void displayInit() {
 
 namespace {
 volatile bool g_ota_active   = false;
+volatile bool g_ota_parked   = false;   // 主循环已停止 LVGL，可安全独占屏幕
 int16_t       g_ota_last_pct = -1;
 
 void drawOtaFrame(uint32_t received, uint32_t total, int16_t pct) {
@@ -159,6 +162,11 @@ void drawOtaFrame(uint32_t received, uint32_t total, int16_t pct) {
 void displayBeginOta() {
     g_ota_active   = true;
     g_ota_last_pct = -1;
+    // BLE OTA 在 BLE 任务里调用：主循环可能正在刷 LVGL，两边同时驱动屏幕 SPI 会花屏。
+    // 等主循环确认已停止 LVGL 再接管（最多 500 ms）；WiFi OTA 在主循环内调用，无需等待。
+    if (xTaskGetCurrentTaskHandle() != loopTaskHandle) {
+        for (uint8_t i = 0; i < 100 && !g_ota_parked; ++i) delay(5);
+    }
     g_tft.fillScreen(kColorBg);
     drawOtaFrame(0, 1, 0);
 }
@@ -181,6 +189,10 @@ void displayOtaProgress(uint32_t received, uint32_t total) {
 
 bool displayIsOtaActive() {
     return g_ota_active;
+}
+
+void displayOtaPark() {
+    g_ota_parked = true;
 }
 
 Adafruit_ST7789& displayGetTft() {

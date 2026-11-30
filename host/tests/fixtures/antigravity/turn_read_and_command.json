@@ -1,0 +1,203 @@
+[
+ {
+  "event": "SessionStart",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "hookEventName": "SessionStart",
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PreInvocation",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "hookEventName": "PreInvocation",
+   "initialNumSteps": 1,
+   "invocationNum": 0,
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PreToolUse",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "hookEventName": "PreToolUse",
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "stepIdx": 2,
+   "toolCall": {
+    "args": {
+     "Path": "/work/agy-probe/note.txt"
+    },
+    "id": "call_1481255880081502217",
+    "name": "read_file"
+   },
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PostToolUse",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "error": "",
+   "hookEventName": "PostToolUse",
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "stepIdx": 2,
+   "toolCall": {
+    "args": {
+     "Path": "/work/agy-probe/note.txt"
+    },
+    "id": "call_1481255880081502217",
+    "name": "read_file"
+   },
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PreToolUse",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "hookEventName": "PreToolUse",
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "stepIdx": 3,
+   "toolCall": {
+    "args": {
+     "CommandLine": "echo probe-ok",
+     "WaitMsBeforeAsync": 5000,
+     "toolSummary": "Echo probe-ok"
+    },
+    "id": "call_1481255880081502524",
+    "name": "run_command"
+   },
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PostToolUse",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "error": "",
+   "hookEventName": "PostToolUse",
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "stepIdx": 3,
+   "toolCall": {
+    "args": {
+     "CommandLine": "echo probe-ok",
+     "WaitMsBeforeAsync": 5000,
+     "toolSummary": "Echo probe-ok"
+    },
+    "id": "call_1481255880081502524",
+    "name": "run_command"
+   },
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PostInvocation",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "hookEventName": "PostInvocation",
+   "initialNumSteps": 1,
+   "invocationNum": 0,
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PreInvocation",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "hookEventName": "PreInvocation",
+   "initialNumSteps": 4,
+   "invocationNum": 1,
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "PostInvocation",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "hookEventName": "PostInvocation",
+   "initialNumSteps": 4,
+   "invocationNum": 1,
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ },
+ {
+  "event": "Stop",
+  "payload": {
+   "artifactDirectoryPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35",
+   "continuationActive": false,
+   "conversationId": "12b5534d-2c79-481b-9a33-26e651513b35",
+   "cwd": "/work/agy-probe",
+   "error": "",
+   "executionNum": 0,
+   "fullyIdle": true,
+   "hookEventName": "Stop",
+   "lastUserInput": "（已脱敏）",
+   "modelName": "gemini-4-neon-high",
+   "terminationReason": "NO_TOOL_CALL",
+   "transcriptPath": "/home/u/.gemini/antigravity-cli/brain/12b5534d-2c79-481b-9a33-26e651513b35/.system_generated/logs/transcript_full.jsonl",
+   "workspacePaths": [
+    "/work/agy-probe"
+   ]
+  }
+ }
+]

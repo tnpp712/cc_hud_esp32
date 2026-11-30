@@ -84,6 +84,8 @@ public:
         for(uint8_t i=0;i<count;++i)output[i]=rows_[i];
         output_count=count;published_=true;published_generation_=generation;return true;
     }
+    // 原地复位（避免构造约 6 KB 的临时对象压栈）。
+    void clear(){for(auto& m:mask_)m=0;count_=0;generation_=published_generation_=0;staging_=published_=false;}
 private:
     WorkSession rows_[kMaxWorkSessions];
     uint8_t mask_[kMaxWorkSessions]={},count_=0;

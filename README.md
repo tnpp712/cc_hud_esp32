@@ -1,17 +1,18 @@
-# Codex HUD · 桌面状态屏
+# CC HUD · AI 编码工具桌面状态屏
 
-把 Codex 的运行状态、额度、上下文和会话统计显示在 ESP32-S3 桌面设备上。主机通过 BLE 常驻连接，固件驱动 240×240 彩屏和 24 颗灯环。
+把 Claude Code、Codex、Antigravity（App 与 CLI）的运行状态、额度、上下文和会话统计显示在 ESP32-S3 桌面设备上。每台 Mac 运行一个 daemon 通过 BLE 常驻连接，最多 2 台 Mac 同时连接同一台设备，固件按主机合并显示；驱动 240×240 彩屏和 24 颗灯环。
 
-基于 [uk0/cc_hud_esp32](https://github.com/uk0/cc_hud_esp32) 的 fork，2026-10-23 将默认客户端、图标、思考动画、文字和配色改为 Codex。按用户要求移除 5H 额度及相关预警。原有 BLE UUID、NVS 命名空间、WiFi 配置与 `cc-hud.local` 地址保持兼容；旧协议中的 5H 字段仅作为兼容占位，不参与显示、预警、灯环或宠物状态。
+基于 [uk0/cc_hud_esp32](https://github.com/uk0/cc_hud_esp32) 的 fork，2026-10-23 将默认客户端改为 Codex，2026-11 起同时支持 Claude Code 与 Antigravity，品牌文字、配色与思考动画随当前会话的工具切换。按用户要求移除 5H 额度及相关预警。原有 BLE UUID、NVS 命名空间、WiFi 配置与 `cc-hud.local` 地址保持兼容；旧协议中的 5H 字段仅作为兼容占位，不参与显示、预警、灯环或宠物状态。
 
 ## 功能
 
-| 功能 | Codex 版本行为 |
+| 功能 | 行为 |
 |---|---|
-| 工作页 | Codex 项目名称、会话标题、模型、思考强度、每会话上下文已用比例、待回答数量、当前阶段、工具、结构化计划步骤、本轮耗时、会话计数 |
+| 多工具 / 多主机 | Claude Code（橙色星形）、Codex（青绿光标）、Antigravity（蓝色轨道）会话混排；两台 Mac 的会话按等待 > 工具 > 思考 > 空闲合并排序，一台断开 10 秒后其会话自动移除，完成脉冲在两台都空闲时才触发 |
+| 工作页 | 项目名称、会话标题、模型、思考强度、每会话上下文已用比例、待回答数量、当前阶段、工具、结构化计划步骤、本轮耗时、会话计数 |
 | 多会话 | 人工等待优先；自动详情至少停留 8 秒，手动选择保持不被抢走；直接浏览最多 8 条会话详情与结果，不再设置总览页 |
 | 时钟页 | 全部空闲 3 分钟后显示时钟、天气和字符宠物；新任务开始返回工作页 |
-| 灯环 | 工作柔和青绿、待处理琥珀呼吸、明确错误红闪、结束单次绿脉冲、低电提示；空闲时亮灯颗数表示 7D 剩余额度 |
+| 灯环 | 工作柔和青绿、待处理琥珀呼吸、明确错误红闪、结束单次绿脉冲、低电提示；空闲时亮灯颗数表示各工具中最低的 7D 剩余额度 |
 | 按钮 | 短按直接切换到下一个会话或结果，最后进入时钟；时钟再短按返回会话并恢复自动选择；长按约 0.8 秒调暗／恢复 |
 | 网页面板 | 保留 7D 精确用量、重置信息、上下文、费用与行数；翻页、调暗和灯环亮度控制 |
 | 升级 | WiFi OTA 与 BLE OTA；支持版本和已接收工作信息的只读回读 |
@@ -21,9 +22,19 @@
 
 ### 数据含义
 
+各工具的数据来源：
+
+| 工具 | 状态来源 | 额度来源 |
+|---|---|---|
+| Codex | hooks + `~/.codex/sessions` 会话日志 | 会话日志中的 7D 窗口 |
+| Claude Code | hooks + `~/.claude/projects` transcript（标题、公开进展、中断） | statusLine 的 `rate_limits.seven_day` |
+| Antigravity | `~/.gemini/config/hooks.json`（App 与 CLI 共用） | 仅 CLI statusLine 的周额度；App 无公开额度来源 |
+
+额度按工具分别保存：工作页模型行末尾显示当前会话所属工具的 7D 已用比例，设备重启后显示 `--` 直到主机重新推送。以下细节以 Codex 为例。
+
 - 大字显示本机 Codex 侧边栏的会话名称，优先读取索引的 `threads.name`；无名称或旧索引缺少此字段时回退 `title`，两者均缺失时显示“未命名会话”。小字显示 Codex 项目名称，优先按会话的项目归属读取，兼容新 SQLite 项目记录与旧本机项目配置；无归属时按最长且无歧义的项目根目录匹配，仍无法确认才回退目录名。名称检查间隔约 30 秒。
 - 屏幕不再显示固定短编号，原编号仅保留在内部状态与协议兼容字段中。右上角的 `2/3` 只表示浏览位置。
-- 模型、思考强度、上下文比例合并为一行，例如 `gpt-6-astra / high / 42%`；比例表示上下文已用。标题最多两行静态显示，过长时省略。普通进展取公开 `commentary`，不展示推理内容；结构化计划仍独立显示，没有数据时不编造进度。
+- 模型、思考强度、上下文比例与 7D 额度合并为一行，例如 `gpt-6-astra / high / 42% / 7D 37%`，放不下时依次改用空格分隔、省去思考强度，避免整行滚动；比例表示上下文已用。标题最多两行静态显示，过长时省略。普通进展取公开 `commentary`，不展示推理内容；结构化计划仍独立显示，没有数据时不编造进度。
 - 待处理卡展示尚未回答的问题或人工审批的操作说明，保留实际工作状态；回答后立即清除。结束后展示结果摘要与耗时，普通情况下自动停留 20 秒；手动选择和待处理事项优先。最近 3 条结果在当前 daemon 运行期间保留 30 分钟，可随按钮回看，不计入忙碌会话。
 - 需要用户处理时，大字明确显示“待回答”“待审批”或“执行失败”，真实工作阶段与本轮耗时放在下方小字行；异步问题不会把仍在执行的工作伪装成停止。顶部与手动时钟页分别列出待回答问题数、待审批会话数和错误会话数，不再统称“待处理”。未知的旧协议等待状态显示“需查看”，不猜测类型。
 - 结果摘要来自公开最终回复，不代表额外生产验收；文件数量只计结构化成功 `FileChange`，测试命令统计只计结构化命令结束记录，不从助手文案推算。重复的同轮结束 hook 不重复触发完成脉冲；为保留其它会话的工作和待处理状态，完成灯只在全部空闲时触发。
@@ -58,29 +69,33 @@ CCHUD_USE_V7=1
 # 可选：CCHUD_WEATHER_CITY=杭州
 ```
 
-安装状态 hooks：
+安装状态 hooks（按实际使用的工具选择，可重复执行）：
 
 ```bash
 cd host
 .venv/bin/python -m cchud_daemon.cli install codex
+.venv/bin/python -m cchud_daemon.cli install claude
+.venv/bin/python -m cchud_daemon.cli install antigravity --with-statusline
 ```
+
+`install claude` 会把原有 statusLine 命令另存到 `~/.cchud/statusline-claude.cmd` 并继续由包装脚本渲染；Antigravity CLI 原先没有自定义 statusLine 时，包装脚本自行渲染模型、上下文与剩余额度。
 
 安装会保留第三方 hooks。Codex 要求用户信任新 hook 定义：重启后按提示确认，或在 CLI 中用 `/hooks` 审阅。不要设置 `hooks = true`，也不要绕过信任校验。行为依据 [OpenAI 官方 Hooks 文档](https://developers.openai.com/codex/hooks) 。
 
-从有蓝牙权限的终端启动：
+从有蓝牙权限的终端启动（可重复执行：会先停止本机已在运行的 daemon 再启动，等效重启）：
 
 ```bash
-./host/start-codex-hud.sh
+./host/start-hud.sh
 ```
 
 需要后台运行时：
 
 ```bash
 mkdir -p .local-backup
-nohup ./host/start-codex-hud.sh > .local-backup/daemon.log 2>&1 &
+nohup ./host/start-hud.sh > .local-backup/daemon.log 2>&1 &
 ```
 
-同一设备只运行一个 daemon。启动会申请进程锁；调试或 OTA 前，先停止明确属于该项目的 daemon。macOS 的 launchd 蓝牙授权与交互终端可能不同，因此通用安装器不自动创建或启动服务；本次迁移沿用并验证了本机已有的后台服务。
+每台 Mac 只运行一个 daemon（启动会申请进程锁），另一台 Mac 的 daemon 可同时连接同一设备；首次启动生成 `~/.cchud/host_id` 供设备区分主机。调试或 OTA 前，先停止本机明确属于该项目的 daemon。macOS 的 launchd 蓝牙授权与交互终端可能不同，因此通用安装器不自动创建或启动服务；本次迁移沿用并验证了本机已有的后台服务。
 
 ## 固件构建与升级
 
@@ -116,14 +131,14 @@ cd host
 
 ```bash
 uv pip install --python host/.venv/bin/python pillow
-host/.venv/bin/python firmware/tools/generate_codex_assets.py
+host/.venv/bin/python firmware/tools/generate_hud_assets.py
 ```
 
 中文字体的可复现 `lv_font_conv` 参数保存在 `firmware/src/font_cn_20.c` 文件头。小字项目行与步骤的完整中文子集通过 `firmware/tools/generate_session_font.py` 生成，使用压缩字库并启用 LVGL 解码。新增屏幕文字时必须同步字体子集。
 
 | 目录 | 内容 |
 |---|---|
-| `host/cchud_daemon/` | hooks、会话聚合、Codex 日志用量采集、BLE 连接 |
+| `host/cchud_daemon/` | Claude Code / Codex / Antigravity 适配、会话聚合、额度采集、BLE 连接 |
 | `firmware/src/` | LVGL 界面、协议、灯环、电池、按钮、WiFi 和 OTA |
 | `firmware/tools/` | 图标生成脚本与预览 |
 | `docs/build-guide.html` | 原有硬件制作与接线指南；其中 Claude 安装说明属于历史版本 |

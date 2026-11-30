@@ -1,0 +1,59 @@
+{
+ "cwd": "/work/agy-probe",
+ "session_id": "4277c507-4663-4146-bae0-ec2766a3fa57",
+ "conversation_id": "4277c507-4663-4146-bae0-ec2766a3fa57",
+ "transcript_path": "/home/u/.gemini/antigravity/brain/4277c507-4663-4146-bae0-ec2766a3fa57/.system_generated/logs/transcript.jsonl",
+ "model": {
+  "id": "Gemini 4 Neon (High)",
+  "display_name": "Gemini 4 Neon (High)",
+  "effort": "high"
+ },
+ "workspace": {
+  "current_dir": "/work/agy-probe",
+  "project_dir": "/work/agy-probe"
+ },
+ "version": "1.5.18",
+ "context_window": {
+  "total_input_tokens": 15726,
+  "total_output_tokens": 40,
+  "context_window_size": 1048576,
+  "used_percentage": 1.4997482299804688,
+  "remaining_percentage": 98.50025177001953,
+  "current_usage": {
+   "input_tokens": 10887,
+   "output_tokens": 40,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0
+  }
+ },
+ "exceeds_200k_tokens": false,
+ "product": "antigravity",
+ "quota": {
+  "3p-5h": {
+   "remaining_fraction": 1,
+   "reset_time": "1970-01-01T00:00:00Z",
+   "reset_in_seconds": 0
+  },
+  "3p-weekly": {
+   "remaining_fraction": 1,
+   "reset_time": "1970-01-01T00:00:00Z",
+   "reset_in_seconds": 0
+  },
+  "gemini-5h": {
+   "remaining_fraction": 0.9966641,
+   "reset_time": "2026-11-27T12:33:58Z",
+   "reset_in_seconds": 17914
+  },
+  "gemini-weekly": {
+   "remaining_fraction": 0.8986141,
+   "reset_time": "2026-12-03T09:37:27Z",
+   "reset_in_seconds": 525723
+  }
+ },
+ "agent_state": "initializing",
+ "cycle_mode": "auto",
+ "sandbox": {
+  "enabled": false
+ },
+ "terminal_width": 80
+}

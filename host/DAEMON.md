@@ -33,13 +33,16 @@ host/.venv/bin/python -m pip install bleak
 host/.venv/bin/python host/push_quota.py --discover --verbose
 echo 'export CCHUD_ADDR=<设备UUID>' >> ~/.zshrc && source ~/.zshrc
 
-# 3) 一键装 hooks(Claude / Codex 各一条;CCHUD_USE_V7=1 配 v7 固件)
+# 3) 一键装 hooks(按本机用到的工具各装一条;CCHUD_USE_V7=1 配 v7 固件)
 CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 host/.venv/bin/python -m cchud_daemon.cli install claude
 CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 host/.venv/bin/python -m cchud_daemon.cli install codex
+CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 host/.venv/bin/python -m cchud_daemon.cli install antigravity [--with-statusline]
 ```
 
 `install claude` 会:
-- 把 5 个 hook(UserPromptSubmit/PreToolUse/PostToolUse/Stop/Notification)与 statusLine 写入 `~/.claude/settings.json`,**保留该事件下已有的第三方 hook**,仅首次写入 `settings.json.cchud-bak` 备份。
+- 把 11 个 hook(SessionStart/UserPromptSubmit/PreToolUse/PostToolUse/PostToolUseFailure/PermissionRequest/PermissionDenied/Notification/Stop/StopFailure/SessionEnd)与 statusLine 写入 `~/.claude/settings.json`,**保留该事件下已有的第三方 hook**,仅首次写入 `settings.json.cchud-bak` 备份。
+- 原有 statusLine 命令保存到 `~/.cchud/statusline-claude.cmd`,包装脚本先照常渲染原状态栏,再把 JSON 投递给 daemon。
+- 项目名取 `CLAUDE_PROJECT_DIR`,会话名 / 模型 / 上下文 / 5H·7D 额度取 statusLine,公开进展与用户中断(Esc 不触发 Stop)由 daemon 只读增量读取 transcript。
 - 渲染 `~/Library/LaunchAgents/io.cchud.daemon.plist`(含 `CCHUD_ADDR`/`CCHUD_USE_V7`)。
 - ⚠️ 若你曾用过旧的 `cchud-hook.sh` 直推 hook,install **不会**自动删它(只识别 `cchud-emit.sh` 旧条目)→ 需手动从 `settings.json` 删掉含 `cchud-hook.sh` 的条目,否则新旧抢 BLE。
 
@@ -47,7 +50,21 @@ CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 host/.venv/bin/python -m cchud_daemon.cli 
 - 写 `~/.codex/hooks.json`(5 个 `cchud-emit.sh codex` 事件,保留 ping-island/r2c 等第三方 hook)。
 - ⚠️ **不要往 `~/.codex/config.toml` 写 `hooks = true`**——新版 Codex 报 `invalid type: boolean, expected struct HooksToml` 起不来。Codex **自动加载** `~/.codex/hooks.json`;**重启 Codex 后按提示 `Trust hooks`** 才生效(信任态由 Codex 自己写进 config.toml 的 `[hooks.state]`)。
 
-> statusLine 指向 `cchud-statusline.sh`,它**保留 ccstatusline 渲染** + 后台把额度 JSON 投递给 daemon,状态栏显示不受影响。本机没装 `bun` 就把里面的 `bunx` 改 `npx`。
+`install antigravity` 会:
+- 在 `~/.gemini/config/hooks.json`(App 与 CLI 共用的全局 hooks)增改 `cchud` 这一个 hook 名键,其余 hook 原样保留;**不改** `~/.gemini/settings.json`(Gemini CLI 自己的 hooks)。
+- 加 `--with-statusline` 时另写 `~/.gemini/antigravity-cli/settings.json` 的 statusLine,补充模型、上下文与周额度;没有原 statusLine 时 CLI 状态栏留空。
+- Antigravity hooks 没有审批事件:只有 `ask_question` / `ask_permission` 工具显示为等待;CLI statusLine 的 `tool_confirmation_pending` 为真时显示待审批(该字段尚未取得真实待审批样本)。
+
+> statusLine 指向 `cchud-statusline.sh <client>`,优先执行安装前保存的原命令(`~/.cchud/statusline-<client>.cmd`),Claude 没有原命令时用 ccstatusline 渲染;后台把 JSON 投递给 daemon。
+
+## 多主机共用一台设备
+
+固件允许最多 2 台主机同时连接并按主机合并显示(新固件 `multi.*` 起)。每台 Mac 各自运行 daemon、各自配置 `CCHUD_ADDR`(macOS 的外设 UUID 每台不同,用 `push_quota.py --discover` 查)。
+
+- daemon 首次启动生成 `~/.cchud/host_id`,所有 v7 帧携带 `HOST_ID(0xA2)`;额度帧另带 `CLIENT_ID(0xA0)`,设备按来源工具分别保存额度。
+- 工作页按「等待 > 工具 > 思考 > 空闲 > 历史」合并两台的会话,品牌、思考动画、`7D` 额度跟随当前会话的来源工具;灯环显示各来源中余量最低的一个。
+- 一台断开 10 秒后其会话从设备清除;在线但 45 秒未刷新工作页快照的主机同样清除。完成脉冲只在两台都空闲时触发。
+- 旧版 daemon(不带 `HOST_ID`)仍可连接,设备按连接句柄区分;额度视为 Codex。
 
 ## 3. 运行
 
@@ -91,6 +108,5 @@ host/.venv/bin/python -m cchud_daemon.cli status
 
 ## 6. 已知限制(后续层处理)
 
-- **状态帧仍走 `0x07`**(非 v7),quota 才走 v7;状态 v7 化留待第 2 层。
 - v7 `title` 用 UTF-8,固件 `title` 缓冲按字节截断,非 ASCII 标题可能截断;第 2 层引入非 ASCII 客户端名前需处理。
 - BLE OTA 慢(实测约 2.7 KB/s);大固件建议用 WiFi OTA(`pio run -e esp32s3_nano_wifi -t upload`)。

@@ -25,7 +25,7 @@
 - 保留 `cc-hud.local` 入口；增加只读版本特征 `12345678-aaaa-bbbb-cccc-1234567890a3` 。
 - 本机 Codex hooks 已安装，第三方 hook 完整保留，原有 computer-use notify 未修改。
 - 旧目录的 `io.cchud.daemon` 曾自动拉起旧进程。旧配置已保留为 `.disabled`，新配置已迁移到当前仓库并重新启动；保留自动启动、保活和杭州天气配置。已回读服务状态 `running`、程序路径指向当前仓库，日志确认 `BLE 已连接`。
-- 本机地址与杭州天气配置在不提交的 `host/.env` 中。使用 `host/start-codex-hud.sh` 启动当前目录的 daemon。
+- 本机地址与杭州天气配置在不提交的 `host/.env` 中。使用 `host/start-hud.sh` 启动当前目录的 daemon。
 - hook 执行仍受 Codex 信任机制管理，需要用户在 Codex 中审阅新定义。依据 [OpenAI Hooks 文档](https://developers.openai.com/codex/hooks) 。
 
 ## 已完成验证

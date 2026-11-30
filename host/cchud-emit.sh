@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 只向本机 daemon 投递事件；失败静默，不阻塞 Codex 或输出会话正文。
+# 只向本机 daemon 投递事件；失败静默，不阻塞 Codex / Claude Code / Antigravity，也不输出会话正文。
 set -u
 CLIENT="${1:-}"
 EVENT="${2:-}"
@@ -16,6 +16,13 @@ try:
     if client=="codex":
         from cchud_daemon.hook_payload import compact_payload
         payload=compact_payload(payload)
+    elif client=="claude" and event!="Status":
+        import os
+        from cchud_daemon.hook_payload import compact_claude_payload
+        payload=compact_claude_payload(payload,os.environ.get("CLAUDE_PROJECT_DIR"))
+    elif client=="antigravity":
+        from cchud_daemon.hook_payload import compact_antigravity_payload,compact_antigravity_status
+        payload=compact_antigravity_status(payload) if event=="Status" else compact_antigravity_payload(payload)
     data=json.dumps({"client":client,"event":event,"payload":payload},ensure_ascii=False).encode()+b"\n"
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(0.5)

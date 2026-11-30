@@ -8,7 +8,7 @@ from .codex_usage import CodexUsageReader
 from .aggregator import Aggregator
 from .ble_link import BleLink
 from .codec import (encode_state_0x07, encode_v7_state, encode_time_v4, encode_quota_v6, encode_v7, KIND_CODE,
-                    tlv_u8, tlv_u32, tlv_str, TAG_FIVE_H_USED_PCT,
+                    tlv_u8, tlv_u32, tlv_str, host_fields, TAG_CLIENT_ID, TAG_FIVE_H_USED_PCT,
                     TAG_FIVE_H_RESET_IN_S, TAG_SEVEN_D_USED_PCT,
                     TAG_SEVEN_D_RESET_IN_S, TAG_CONTEXT_USED_PCT,
                     TAG_COST_MICRO_USD, TAG_DURATION_S, TAG_LINES_ADDED,
@@ -19,29 +19,40 @@ from .quota_tracker import QuotaTracker
 from .registry import AdapterRegistry
 from .adapters.claude import ClaudeAdapter
 from .adapters.codex import CodexAdapter
+from .adapters.antigravity import AntigravityAdapter
+from .claude_transcript import ClaudeTranscriptReader
+from .host_identity import load_host_id
 from .session_store import SessionStore
 from .socket_server import SocketServer
 
 _STATE_CODE = {"idle": 0, "thinking": 1, "tool": 2, "waiting": 3, "done": 4}
+# 额度帧标题缺省值，按来源区分
+_DEFAULT_TITLE = {0: "Claude Code", 1: "Codex", 2: "Antigravity"}
 
 
 class Daemon:
     """组装全部前序模块,把 SocketServer→AdapterRegistry→SessionStore/QuotaTracker/Aggregator→BleLink 串成状态管线。"""
 
     def __init__(self, address: str, sock_path: str, *, ble=None,
-                 now=time.time) -> None:
+                 now=time.time, host_id: int | None = None) -> None:
         self._now = now
         self._store = SessionStore()
-        self._quota = QuotaTracker()
+        self._quota: dict[int, QuotaTracker] = {}
         self._agg = Aggregator()
         self._ble = ble if ble is not None else BleLink(address)
+        if hasattr(self._ble, "on_connect"):
+            self._ble.on_connect = self._resync   # 重连后补推，设备重启也能立即恢复
+        self._host_id = host_id if host_id is not None else load_host_id(Path(sock_path).with_name("host_id"))
+        self._claude = ClaudeAdapter(now=now)
         self._registry = AdapterRegistry()
-        self._registry.register(ClaudeAdapter())
+        self._registry.register(self._claude)
         self._registry.register(CodexAdapter())
+        self._registry.register(AntigravityAdapter(now=now))
         self._sock = SocketServer(sock_path, self.on_events, self._registry, self.status)
-        self._last_title = "Codex"
+        self._titles: dict[int, str] = {}
         self._tasks = []
-        self._pending_usage = None
+        self._pending_quota: dict[int, tuple[CcHudEvent, float]] = {}
+        self._last_quota: dict[int, CcHudEvent] = {}
         self._work_key = None
         self._completed_turns = {}
         self._work_sent = 0
@@ -49,16 +60,27 @@ class Daemon:
         self._reader = CodexUsageReader(Path(os.environ.get("CODEX_HOME", "~/.codex")).expanduser(),
                                        closure_path=Path(sock_path).with_suffix(".questions.json"),
                                        sources_path=Path(sock_path).with_suffix(".sources.json"))
+        self._claude_reader = ClaudeTranscriptReader(now=now)
 
     def status(self):
-        return {"ble_connected": bool(getattr(self._ble, "connected", False)),
+        return {"host_id": f"{self._host_id:08x}",
+                "ble_connected": bool(getattr(self._ble, "connected", False)),
                 "device_work": getattr(self._ble, "device_work", None),
                 "work_generation": self._generation, "work_sent_at": self._work_sent,
+                "quota": {_DEFAULT_TITLE.get(cid, str(cid)): {
+                    "seven_d_used": e.seven_d_used, "five_h_used": e.five_h_used,
+                    "metrics_valid": e.metrics_valid, "title": self._titles.get(cid)}
+                    for cid, e in self._last_quota.items()},
                 "sessions": self._store.work_rows(self._now())}
 
     async def on_events(self, evs: list[CcHudEvent]) -> None:
         """分发事件:state 走状态管线,quota 走额度管线。"""
         for e in evs:
+            if e.client_id != 1 and e.kind in ("state", "metadata") and e.short_id is None:
+                e.short_id = self._reader.identity.code(e.session_id)   # 与 Codex 共用编号空间
+            if e.client_id == 0 and e.transcript_path:
+                if e.session_end: self._claude_reader.untrack(e.transcript_path)
+                else: self._claude_reader.track(e.transcript_path, e.session_id)
             if e.kind == "state":
                 await self._handle_state(e)
             elif e.kind == "quota":
@@ -69,9 +91,12 @@ class Daemon:
     async def _handle_state(self, e: CcHudEvent) -> None:
         """state 事件 → SessionStore.update → Aggregator 聚合,变更则推送 0x07。"""
         now = self._now()
-        if e.session_end: self._reader.untrack_path(e.transcript_path)
-        else: self._reader.track_path(e.transcript_path)
-        if e.session_end or e.question_cancelled:
+        if e.client_id == 0 and e.outcome == 2:
+            self._claude.interrupt(e.session_id)
+        if e.client_id == 1:   # Codex 专属：rollout 跟踪与问题闭环
+            if e.session_end: self._reader.untrack_path(e.transcript_path)
+            else: self._reader.track_path(e.transcript_path)
+        if e.client_id == 1 and (e.session_end or e.question_cancelled):
             known_ids = set(self._store.pending_ids(e.session_id))
             self._reader.questions.cancel(e.session_id,e.turn_id,now,session_end=e.session_end,persist=True)
             e.question_ids=[qid for qid in self._reader.questions.ids(e.session_id) if qid in known_ids]
@@ -86,7 +111,7 @@ class Daemon:
         if fresh and self._store.counts(now)[1] == 0:
             # 完成脉冲只在所有会话空闲时发送，不能覆盖另一会话的工作或审批状态。
             total, busy = self._store.counts(now)
-            payload = (encode_v7_state(4, "", total, busy, "none")
+            payload = (encode_v7_state(4, "", total, busy, "none", host_id=self._host_id)
                        if getattr(self._ble, "use_v7", False)
                        else encode_state_0x07(4, "", total, busy))
             await self._ble.enqueue(payload)
@@ -100,7 +125,7 @@ class Daemon:
             return
         self._work_key, self._work_sent = key, now
         self._generation = (self._generation + 1) & 0xFFFFFFFF
-        frames = encode_work_frames(rows, self._generation)
+        frames = encode_work_frames(rows, self._generation, self._host_id)
         if hasattr(self._ble, "enqueue_snapshot"):
             await self._ble.enqueue_snapshot(frames)
         else:
@@ -120,7 +145,7 @@ class Daemon:
             code = _STATE_CODE.get(state, 0)
             if getattr(self._ble, "use_v7", False):
                 payload = encode_v7_state(code, detail, total, busy, kind,
-                                          sessions=sessions)
+                                          sessions=sessions, host_id=self._host_id)
             else:
                 payload = encode_state_0x07(code, detail, total, busy)
             await self._ble.enqueue(payload)
@@ -131,32 +156,44 @@ class Daemon:
             try:
                 await self._emit_state(self._now())   # 启动即推一次,清除上次残留态
                 await self._emit_work(self._now())
+                await self._flush_quota(self._now())
             except Exception:  # noqa: BLE001
                 logging.getLogger("cchud.state").exception("聚合 HUD 状态失败")
             await asyncio.sleep(1)
 
-    async def _handle_quota(self, e: CcHudEvent) -> None:
-        """quota 事件 → QuotaTracker.merge 分窗合并 → should_push 为真则编码推送。"""
+    async def _handle_quota(self, e: CcHudEvent, *, force: bool = False) -> None:
+        """quota 事件 → 按来源分窗合并 → 限频内挂起待补发，否则编码推送。"""
         now = self._now()
-        if e.client_id == 1:
-            # Codex 是完整快照；未知窗口不得被旧客户端的额度填充。
-            used5, reset5_at = 0, 0
-            used7, reset7_at = e.seven_d_used or 0, e.seven_d_resets_at or 0
-        else:
-            used5, reset5_at = self._quota.merge(
+        cid = e.client_id
+        tracker = self._quota.setdefault(cid, QuotaTracker())
+        if cid == 0:
+            # Claude 多会话的额度按重置时间合并；合并幂等，补发时可重复执行。
+            e.five_h_used, e.five_h_resets_at = tracker.merge(
                 e.five_h_used or 0, e.five_h_resets_at or 0, "5h", now)
-            used7, reset7_at = self._quota.merge(
+            e.seven_d_used, e.seven_d_resets_at = tracker.merge(
                 e.seven_d_used or 0, e.seven_d_resets_at or 0, "7d", now)
-        if not self._quota.should_push(now):
-            return
-        self._quota.mark_pushed(now)
         if e.title:
-            self._last_title = e.title
+            self._titles[cid] = e.title
+        if not force and not tracker.should_push(now):
+            self._pending_quota[cid] = (e, now)   # 不丢弃：限频结束后由 tick 补发最新值
+            return
+        tracker.mark_pushed(now)
+        self._pending_quota.pop(cid, None)
+        self._last_quota[cid] = e
+        await self._ble.enqueue(self._encode_quota(e, now))
+
+    def _encode_quota(self, e: CcHudEvent, now: float) -> bytes:
+        cid = e.client_id
+        # 非 Claude 来源是完整快照，没有 5H 窗口，不得沿用其它来源的 5H。
+        used5, reset5_at = (e.five_h_used or 0, e.five_h_resets_at or 0) if cid == 0 else (0, 0)
+        used7, reset7_at = e.seven_d_used or 0, e.seven_d_resets_at or 0
+        title = self._titles.get(cid) or _DEFAULT_TITLE.get(cid, "")
         reset5 = max(0, reset5_at - int(now)) if reset5_at else 0
         reset7 = max(0, reset7_at - int(now)) if reset7_at else 0
         cost_micro = max(0, int(round((e.cost_usd or 0) * 1_000_000)))
         if getattr(self._ble, "use_v7", False):
-            fields = [
+            fields = host_fields(self._host_id) + [
+                tlv_u8(TAG_CLIENT_ID, cid),
                 tlv_u8(TAG_PLAN_MODE, 0 if (e.mode or "sub") == "sub" else 1),
                 tlv_u8(TAG_FIVE_H_USED_PCT, used5),
                 tlv_u32(TAG_FIVE_H_RESET_IN_S, reset5),
@@ -167,23 +204,45 @@ class Daemon:
                 tlv_u32(TAG_DURATION_S, e.duration_s or 0),
                 tlv_u32(TAG_LINES_ADDED, e.lines_added or 0),
                 tlv_u32(TAG_LINES_REMOVED, e.lines_removed or 0),
-                tlv_str(TAG_TITLE, self._last_title),
+                tlv_str(TAG_TITLE, title),
             ]
             if e.metrics_valid is not None:
                 fields.append(tlv_u8(0x0C, e.metrics_valid & ~1))
-            if e.client_id == 1:
+            if cid != 0:
                 fields = [field for field in fields if field[0] not in
                           (TAG_FIVE_H_USED_PCT, TAG_FIVE_H_RESET_IN_S)]
-            payload = encode_v7(fields)
-        else:
-            payload = encode_quota_v6(
-                mode=0 if (e.mode or "sub") == "sub" else 1,
-                h5_used=used5, h5_limit=100, d7_used=used7, d7_limit=100,
-                h5_reset_s=reset5, d7_reset_s=reset7,
-                cost_micro_usd=cost_micro, duration_s=e.duration_s or 0,
-                ctx_pct=e.ctx_pct or 0, lines_added=e.lines_added or 0,
-                lines_removed=e.lines_removed or 0, title=self._last_title)
-        await self._ble.enqueue(payload)
+            return encode_v7(fields)
+        return encode_quota_v6(
+            mode=0 if (e.mode or "sub") == "sub" else 1,
+            h5_used=used5, h5_limit=100, d7_used=used7, d7_limit=100,
+            h5_reset_s=reset5, d7_reset_s=reset7,
+            cost_micro_usd=cost_micro, duration_s=e.duration_s or 0,
+            ctx_pct=e.ctx_pct or 0, lines_added=e.lines_added or 0,
+            lines_removed=e.lines_removed or 0, title=title)
+
+    async def _flush_quota(self, now: float) -> None:
+        for cid, (event, received) in list(self._pending_quota.items()):
+            if now - received > 60:
+                self._pending_quota.pop(cid, None)
+            elif self._quota[cid].should_push(now):
+                await self._handle_quota(event)
+
+    async def _resync(self) -> None:
+        """BLE 连上后立即重推状态、工作页、各来源额度与时间。"""
+        self._agg._last_key = None
+        self._work_key, self._work_sent = None, 0
+        now = self._now()
+        for event in list(self._last_quota.values()):
+            await self._ble.enqueue(self._encode_quota(event, now))
+        self._tasks.append(asyncio.create_task(self._push_time()))
+
+    async def _claude_loop(self) -> None:
+        while True:
+            try:
+                await self.on_events(await asyncio.to_thread(self._claude_reader.poll))
+            except Exception:
+                logging.getLogger("cchud.claude").exception("读取 Claude transcript 失败")
+            await asyncio.sleep(2)
 
     async def _codex_usage_loop(self) -> None:
         reader = self._reader
@@ -198,28 +257,14 @@ class Daemon:
                 elif event.attention:
                     event.attention=""
             return rows
-        # 优先显示新鲜 Codex 快照；没有数据时明确清除旧客户端残留。
-        try:
-            initial = await asyncio.to_thread(reader.poll)
-        except Exception:
-            logging.getLogger("cchud.codex").exception("首次读取 Codex 元数据失败，将重试")
-            initial = []
-        await self.on_events(metadata(initial))
-        quotas = [e for e in initial if e.kind == "quota"]
-        await self._handle_quota(quotas[-1] if quotas else
-                                 CcHudEvent(1, "usage", "quota", title="Codex", metrics_valid=0))
+        # 没有 Codex 数据时不推空帧：多主机共用设备时空帧会抹掉另一台的有效额度。
         while True:
             try:
                 events = await asyncio.to_thread(reader.poll)
                 await self.on_events(metadata(events))
                 quotas = [e for e in events if e.kind == "quota"]
                 if quotas:
-                    self._pending_usage = (quotas[-1], self._now())
-                if self._pending_usage and self._quota.should_push(self._now()):
-                    event, received = self._pending_usage
-                    if self._now() - received <= 60:
-                        await self._handle_quota(event)
-                    self._pending_usage = None
+                    await self._handle_quota(quotas[-1])
             except Exception:
                 logging.getLogger("cchud.codex").exception("读取 Codex 用量失败")
             await asyncio.sleep(2)
@@ -262,7 +307,8 @@ class Daemon:
         """启动 socket 监听、BLE 运行循环和周期时间校准。"""
         await self._sock.start()
         self._tasks = [asyncio.create_task(loop()) for loop in
-                       (self._ble.run, self._push_time_loop, self._tick_loop, self._codex_usage_loop)]
+                       (self._ble.run, self._push_time_loop, self._tick_loop, self._codex_usage_loop,
+                        self._claude_loop)]
 
     async def stop(self) -> None:
         """停止 socket 服务和 BLE。"""

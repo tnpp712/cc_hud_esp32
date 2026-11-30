@@ -16,6 +16,7 @@
 #include "config.h"
 #include "persistence.h"
 #include "v7_tlv.h"   // V7Session(第 4 层会话列表)
+#include "source_quota.h"
 
 namespace cc_hud {
 
@@ -24,6 +25,7 @@ struct LvglUiModel {
     uint8_t work_count = 0;
     uint64_t work_capture_ms = 0;
     QuotaSnapshot quota;          // latest quota + idle-time fields
+    uint8_t       source_pct[kMaxSources] = {kPctUnknown, kPctUnknown, kPctUnknown};  // 各来源 7D 已用%
     bool          ble_connected = false;
     bool          idle_mode     = false;   // true → clock screen
     AppState      app_state     = kAppStateUnset;

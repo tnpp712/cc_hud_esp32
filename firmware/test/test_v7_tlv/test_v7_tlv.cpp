@@ -8,6 +8,9 @@
 #include "attention_view.h"
 #include "led_policy.h"
 #include "work_frame_fixture.h"
+#include "host_merge.h"
+#include "source_quota.h"
+#include "host_frame_fixture.h"
 
 using namespace cc_hud;
 
@@ -221,6 +224,115 @@ void test_led_waiting_error_and_normal_states_are_distinct() {
     TEST_ASSERT_EQUAL(kLedModeIdleDone,ledRingModeForAppState(0,0));
 }
 
+// ── 多主机合并 ─────────────────────────────────────────────────────────────
+static bool feed(HostTable& t, const uint8_t* buf, size_t len, uint16_t conn, uint64_t now) {
+    static V7Fields f; f = V7Fields{};
+    if (parseV7Tlv(buf, len, f) != V7_OK || !f.has_work_generation) return false;
+    HostSlot& s = t.slotFor(hostKey(f.has_host_id, f.host_id, conn), conn, now);
+    return t.acceptWork(s, f.work_generation, f.work_count, f.has_work_entry ? &f.work : nullptr,
+                        f.has_work_note ? &f.note : nullptr, now);
+}
+
+void test_two_hosts_interleaved_frames_both_publish() {
+    static HostTable t;
+    t = HostTable{};
+    bool a = false, b = false;
+    for (int i = 0; i < 4; ++i) {   // 交错到达：单暂存区实现会让两边都凑不齐
+        a = feed(t, kHostAFrames[i], kHostAFrameLens[i], 1, 1000) || a;
+        b = feed(t, kHostBFrames[i], kHostBFrameLens[i], 2, 1000) || b;
+    }
+    TEST_ASSERT_TRUE(a); TEST_ASSERT_TRUE(b);
+    TEST_ASSERT_EQUAL_UINT32(0x11111111, t.slots[0].host);
+    static WorkSession out[kMaxWorkSessions];
+    TEST_ASSERT_EQUAL_UINT8(2, t.mergeWork(4000, out));
+    TEST_ASSERT_EQUAL_UINT32(0xB1, out[0].key);          // 待审批优先
+    TEST_ASSERT_EQUAL_UINT8(1, out[0].client_id);
+    TEST_ASSERT_EQUAL_UINT32(0xA1, out[1].key);
+    TEST_ASSERT_EQUAL_UINT8(0, out[1].client_id);
+    TEST_ASSERT_EQUAL_UINT8(1, out[1].index);
+    TEST_ASSERT_EQUAL_UINT32(5 + 3, out[1].elapsed_s);   // 折算 3 秒快照时差
+    TEST_ASSERT_EQUAL_STRING("主机A", out[1].session_title);
+    TEST_ASSERT_TRUE(t.byConn(2) == &t.slots[1]);
+}
+
+void test_hosts_expire_after_grace_or_stale_snapshot() {
+    static HostTable t;
+    t = HostTable{};
+    for (int i = 0; i < 4; ++i) feed(t, kHostAFrames[i], kHostAFrameLens[i], 1, 1000);
+    for (int i = 0; i < 4; ++i) feed(t, kHostBFrames[i], kHostBFrameLens[i], 2, 1000);
+    t.disconnected(1, 2000);
+    t.expire(11000);
+    TEST_ASSERT_TRUE(t.slots[0].used);                   // 宽限期内保留，快速重连可接上
+    HostSlot& again = t.slotFor(0x11111111, 7, 11500);   // 同一主机换了连接句柄
+    TEST_ASSERT_TRUE(&again == &t.slots[0]);
+    TEST_ASSERT_EQUAL_UINT8(1, again.count);
+    t.disconnected(7, 12000);
+    t.expire(22001);
+    TEST_ASSERT_FALSE(t.slots[0].used);
+    TEST_ASSERT_TRUE(t.slots[1].used);
+    t.expire(1000 + kHostStaleMs + 1);                   // 在线但不再推快照
+    TEST_ASSERT_FALSE(t.slots[1].used);
+}
+
+void test_merge_caps_rows_and_drops_history_first() {
+    static HostTable t;
+    t = HostTable{};
+    HostSlot& a = t.slotFor(1, 1, 0);
+    HostSlot& b = t.slotFor(2, 2, 0);
+    a.count = 6; b.count = 4;
+    for (uint8_t i = 0; i < 6; ++i) { a.rows[i] = WorkSession{}; a.rows[i].key = 100 + i; a.rows[i].flags = i >= 3 ? 16 : 0; }
+    for (uint8_t i = 0; i < 4; ++i) { b.rows[i] = WorkSession{}; b.rows[i].key = 200 + i; b.rows[i].state = 1; }
+    static WorkSession out[kMaxWorkSessions];
+    TEST_ASSERT_EQUAL_UINT8(8, t.mergeWork(0, out));
+    const uint32_t expected[] = {200, 201, 202, 203, 100, 101, 102, 103};
+    for (int i = 0; i < 8; ++i) TEST_ASSERT_EQUAL_UINT32(expected[i], out[i].key);
+}
+
+void test_agg_priority_and_pulse_waits_for_all_hosts() {
+    static HostTable t;
+    t = HostTable{};
+    HostSlot& a = t.slotFor(1, 1, 0);
+    HostSlot& b = t.slotFor(2, 2, 0);
+    t.setState(a, 2, 0, "Bash", 1, 1);
+    t.setState(b, 3, 1, "Edit", 2, 1);
+    int8_t state; uint8_t kind, total, busy; char detail[16];
+    t.mergeAgg(state, kind, detail, sizeof(detail), total, busy);
+    TEST_ASSERT_EQUAL_INT8(3, state); TEST_ASSERT_EQUAL_UINT8(1, kind);
+    TEST_ASSERT_EQUAL_STRING("Edit", detail);
+    TEST_ASSERT_EQUAL_UINT8(3, total); TEST_ASSERT_EQUAL_UINT8(2, busy);
+    TEST_ASSERT_TRUE(t.setState(b, 4, 0, "", 2, 0));
+    TEST_ASSERT_FALSE(t.allIdle());                      // 另一台还在工作，不发完成脉冲
+    t.setState(a, 0, 0, "", 1, 0);
+    TEST_ASSERT_TRUE(t.allIdle());
+    TEST_ASSERT_EQUAL_UINT32(0x80000005u, hostKey(false, 0, 5));
+    TEST_ASSERT_EQUAL_UINT32(1, hostKey(true, 0x80000001u, 5));
+    static HostTable empty;
+    empty = HostTable{};
+    empty.mergeAgg(state, kind, detail, sizeof(detail), total, busy);
+    TEST_ASSERT_EQUAL_INT8(-1, state);
+}
+
+void test_source_quota_per_client_and_lowest_remaining() {
+    SourceQuota q[kMaxSources];
+    V7Fields f{};
+    TEST_ASSERT_EQUAL(V7_OK, parseV7Tlv(kHostBQuota, sizeof(kHostBQuota), f));
+    TEST_ASSERT_TRUE(f.has_client_id && f.has_host_id);
+    TEST_ASSERT_EQUAL_UINT8(2, f.client_id);
+    TEST_ASSERT_EQUAL_UINT32(0x22222222, f.host_id);
+    TEST_ASSERT_EQUAL(-1, displaySource(q));
+    TEST_ASSERT_TRUE(applySourceQuota(q, 1, 0xA, 2, 40, 100, 10, 95).accepted);
+    TEST_ASSERT_FALSE(applySourceQuota(q, 1, 0xB, 0, 0, 0, 20, 95).accepted);   // 他机空帧不覆盖
+    TEST_ASSERT_EQUAL_UINT8(40, sourcePct(q[1]));
+    TEST_ASSERT_TRUE(applySourceQuota(q, 1, 0xA, 0, 0, 0, 30, 95).accepted);    // 同机可声明未知
+    TEST_ASSERT_EQUAL_UINT8(kPctUnknown, sourcePct(q[1]));
+    TEST_ASSERT_EQUAL(1, displaySource(q));                                     // 都未知取最近
+    applySourceQuota(q, 1, 0xA, 2, 40, 100, 40, 95);
+    TEST_ASSERT_TRUE(applySourceQuota(q, 0, 0xB, 2, 96, 100, 50, 95).flash);
+    TEST_ASSERT_FALSE(applySourceQuota(q, 0, 0xB, 2, 97, 100, 60, 95).flash);   // 只闪一次
+    TEST_ASSERT_EQUAL(0, displaySource(q));
+    TEST_ASSERT_FALSE(applySourceQuota(q, 7, 0xB, 2, 1, 100, 70, 95).accepted);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_experience_requires_all_note_parts_and_roundtrips);
@@ -242,5 +354,10 @@ int main(int, char**) {
     RUN_TEST(test_work_v2_keeps_activity_and_pending_separate);
     RUN_TEST(test_work_v2_rejects_invalid_context);
     RUN_TEST(test_work_v3_identity_and_truncation);
+    RUN_TEST(test_two_hosts_interleaved_frames_both_publish);
+    RUN_TEST(test_hosts_expire_after_grace_or_stale_snapshot);
+    RUN_TEST(test_merge_caps_rows_and_drops_history_first);
+    RUN_TEST(test_agg_priority_and_pulse_waits_for_all_hosts);
+    RUN_TEST(test_source_quota_per_client_and_lowest_remaining);
     return UNITY_END();
 }

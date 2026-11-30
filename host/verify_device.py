@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 from pathlib import Path
 import time
 
@@ -19,13 +20,23 @@ VERSION = '12345678-aaaa-bbbb-cccc-1234567890a3'
 WORK = '12345678-aaaa-bbbb-cccc-1234567890a4'
 NOTE = '12345678-aaaa-bbbb-cccc-1234567890a5'
 HEALTH = '12345678-aaaa-bbbb-cccc-1234567890a6'
+CONFIG_H = Path(__file__).resolve().parents[1] / 'firmware' / 'src' / 'config.h'
+
+
+def expected_version():
+    """期望版本取自仓库当前固件源码，避免每次升级都改脚本。"""
+    match = re.search(r'kFirmwareVersion\s*=\s*"([^"]+)"', CONFIG_H.read_text())
+    if not match:
+        raise RuntimeError(f'无法从 {CONFIG_H} 读取固件版本')
+    return match.group(1)
 
 
 async def verify(address):
     async with BleakClient(address, timeout=20) as client:
         version = bytes(await client.read_gatt_char(VERSION)).decode().rstrip('\0')
-        if version != '2026.10.26-codex.10':
-            raise RuntimeError(f'设备版本不匹配：{version}')
+        expected = expected_version()
+        if version != expected:
+            raise RuntimeError(f'设备版本不匹配：{version}（期望 {expected}）')
         print(json.dumps({'固件版本':version,'BLE连接':bool(client.is_connected)},ensure_ascii=False),flush=True)
         class Link:
             use_v7 = True

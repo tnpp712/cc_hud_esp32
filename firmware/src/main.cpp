@@ -18,6 +18,8 @@
 #include "button.h"
 #include "config.h"
 #include "display.h"
+#include "host_merge.h"
+#include "source_quota.h"
 #include "led_ring.h"
 #include "lvgl_ui.h"
 #include "ota_server.h"
@@ -40,21 +42,16 @@ volatile uint32_t g_thinking_until_ms = 0;  // millis() until which we draw the 
 
 constexpr uint32_t kThinkingHoldMs = 90UL * 1000UL;  // 90s window after any quota push
 
-// App-state, pushed by Claude Code hooks via msg_type 0x07.
-volatile int8_t g_app_state = kAppStateUnset;
-char            g_app_state_detail[kAppStateDetailMaxLen + 1] = {0};
-// 介入类型(state=waiting 时):0=none 1=approval 2=question 3=error(第 3 层)
-volatile uint8_t g_app_intervention = 0;
-// 会话列表(第 4 层),由 v7 帧解析填充,按优先级排序(等你的在前)
+// 多主机：每台主机的工作页快照与聚合态分别保存，loop() 中合并显示（host_merge.h）。
+HostTable g_hosts;
+// 是否收到过任何主机的状态推送；从未收到时沿用旧的 thinking 窗口兜底。
+volatile bool g_any_state = false;
+// 会话列表(第 4 层),由 v7 帧解析填充；界面未使用，保留最后写入者。
 V7Session g_v7_sessions[kMaxV7Sessions];
-WorkSession g_work_sessions[kMaxWorkSessions];
-WorkAssembler g_work_assembler;
-uint8_t g_work_count = 0;
-uint64_t g_work_capture_ms = 0;
 volatile uint8_t g_v7_session_count = 0;
-// Multi-session counts from the aggregating hook (stage 3). 0 = unknown.
-volatile uint8_t g_total_sessions = 0;
-volatile uint8_t g_busy_sessions  = 0;
+// 按来源工具分别保存额度；g_quota 的额度字段取余量最低的来源，供灯环 / 网页使用。
+SourceQuota   g_sources[kMaxSources];
+QuotaSnapshot g_source_snap[kMaxSources];
 // One-shot "an AI finished a turn" pulse request (state 0x04 = done).
 volatile bool g_ping_pending = false;
 
@@ -71,82 +68,52 @@ static uint8_t computePct(uint16_t used, uint16_t limit) {
 // Invoked from the NimBLE task. Keep the work minimal: stash the parsed
 // snapshot, persist to NVS, flip the redraw flag — the main loop does the
 // actual display work.
-void onQuotaWrite(const QuotaSnapshot& parsed) {
-    // Carry the alert flags and the idle-time fields forward from the
-    // previous snapshot — a v1/v2/v3 payload only describes quota state,
-    // so unix_ts / utc_offset_min / time_capture_ms / idle_status must
-    // be preserved across writes (otherwise the idle screen would lose
-    // its calibrated clock every time the statusline pushes quota).
-    QuotaSnapshot next;
-    {
-        portENTER_CRITICAL(&g_lock);
-        const bool      prev_alerted_7d    = g_quota.alerted_7d;
-        const uint32_t  prev_unix_ts       = g_quota.unix_ts;
-        const int16_t   prev_utc_offset    = g_quota.utc_offset_min;
-        const uint64_t  prev_time_capture  = g_quota.time_capture_ms;
-        char            prev_idle_status[33];
-        std::strncpy(prev_idle_status, g_quota.idle_status,
-                     sizeof(prev_idle_status));
-        prev_idle_status[sizeof(prev_idle_status) - 1] = '\0';
-        portEXIT_CRITICAL(&g_lock);
+// 把来源快照的额度字段并入 g_quota，保留时钟、天气等空闲页字段。
+static void copyQuotaFields(QuotaSnapshot& dst, const QuotaSnapshot& src) {
+    QuotaSnapshot next = src;
+    next.unix_ts = dst.unix_ts;
+    next.utc_offset_min = dst.utc_offset_min;
+    next.time_capture_ms = dst.time_capture_ms;
+    std::memcpy(next.idle_status, dst.idle_status, sizeof(next.idle_status));
+    next.last_update_ms = dst.last_update_ms;
+    dst = next;
+}
 
-        next = parsed;
-        next.alerted_7d      = prev_alerted_7d;
-        next.unix_ts         = prev_unix_ts;
-        next.utc_offset_min  = prev_utc_offset;
-        next.time_capture_ms = prev_time_capture;
-        std::strncpy(next.idle_status, prev_idle_status,
-                     sizeof(next.idle_status));
-        next.idle_status[sizeof(next.idle_status) - 1] = '\0';
-    }
-
+void onQuotaWrite(const QuotaSnapshot& parsed, uint32_t host, uint8_t client) {
+    QuotaSnapshot next = parsed;
     // 5H 字段仅为旧协议占位，产品不再使用或展示。
     next.used_5h = next.limit_5h = 0;
     next.reset_in_s_5h = 0;
     next.alerted_5h = false;
     next.metrics_valid &= ~1u;
-    bool need_flash = false;
-    if (next.mode == kSnapshotModeSubscription) {
-        const uint8_t pct_7d = computePct(next.used_7d, next.limit_7d);
-
-        if (pct_7d < kAlertThresholdPct) next.alerted_7d = false;
-
-        if (pct_7d >= kAlertThresholdPct && !next.alerted_7d) {
-            next.alerted_7d = true;
-            need_flash = true;
-            Serial.printf("[ALERT] 7D crossed %u%% (now %u%%)\n",
-                          (unsigned)kAlertThresholdPct, (unsigned)pct_7d);
-        }
-    } else {
-        // API mode has no notion of % usage — never alert.
-        next.alerted_5h = false;
-        next.alerted_7d = false;
-    }
+    if (next.mode != kSnapshotModeSubscription) next.metrics_valid &= ~2u;   // API 模式没有百分比额度
+    const uint64_t now = static_cast<uint64_t>(millis());
 
     portENTER_CRITICAL(&g_lock);
-    g_quota          = next;
-    g_redraw_pending = true;
-    if (need_flash) g_alert_pending = true;
-    // NOTE: deliberately do NOT touch g_thinking_until_ms here. The app-state
-    // (idle/thinking/tool) is driven solely by explicit state pushes
-    // (msg_type 0x07) from the hooks. Coupling it to quota writes made the
-    // statusline's ~30s quota cadence perpetually re-arm a 90s "thinking"
-    // window, so the device looked stuck "thinking" forever once any quota
-    // arrived (the legacy fallback below only fires while no 0x07 has ever
-    // been seen — e.g. right after boot — but the quota cadence kept it lit).
-    portEXIT_CRITICAL(&g_lock);
-
-    if (persistenceSave(next)) {
-        Serial.println("[NVS] saved");
-    } else {
-        Serial.println("[NVS] save FAILED");
+    const QuotaApply r = applySourceQuota(g_sources, client, host, next.metrics_valid,
+                                          next.used_7d, next.limit_7d, now, kAlertThresholdPct);
+    if (r.accepted) {
+        g_source_snap[client] = next;
+        const int shown = displaySource(g_sources);
+        g_quota.last_update_ms = now;
+        if (shown >= 0) copyQuotaFields(g_quota, g_source_snap[shown]);
+        g_quota.alerted_7d = shown >= 0 && g_sources[shown].alerted_7d;
+        g_redraw_pending = true;
+        if (r.flash) g_alert_pending = true;
     }
+    // NOTE: deliberately do NOT touch g_thinking_until_ms here. The app-state
+    // (idle/thinking/tool) is driven solely by explicit state pushes.
+    portEXIT_CRITICAL(&g_lock);
+    // 额度只保存在内存：多主机按来源频繁推送，不再每帧写 NVS；重启后等待主机补推。
+    Serial.printf("[QUOTA] client=%u host=%08lx accepted=%d\n", static_cast<unsigned>(client),
+                  static_cast<unsigned long>(host), static_cast<int>(r.accepted));
 }
 
-void onConnChange(bool connected) {
+void onConnChange(bool connected, uint16_t conn) {
     portENTER_CRITICAL(&g_lock);
     g_conn_state   = connected;
     g_conn_pending = true;
+    if (!connected) g_hosts.disconnected(conn, static_cast<uint64_t>(millis()));
     portEXIT_CRITICAL(&g_lock);
 }
 
@@ -192,47 +159,46 @@ void onIdleWrite(uint32_t unix_ts,
 // `state` is one of AppState (0..3). `detail` is the tool name when
 // state == kAppStateTool, empty otherwise. We just stash it for the
 // main loop's state tick to pick up.
-void onWorkWrite(const V7Fields& f) {
-    static WorkSession first;
-    uint8_t count=0;
+void onWorkWrite(const V7Fields& f, uint32_t host, uint16_t conn) {
+    const uint64_t now = static_cast<uint64_t>(millis());
     portENTER_CRITICAL(&g_lock);
-    bool ready = g_work_assembler.accept(f.work_generation, f.work_count,
-                              f.has_work_entry ? &f.work : nullptr,
-                              g_work_sessions, g_work_count, f.has_work_note ? &f.note : nullptr);
-    if (ready) {
-        g_work_capture_ms = millis();
-        count=g_work_count;
-        if (count) first=g_work_sessions[0];
-    }
+    HostSlot& slot = g_hosts.slotFor(host, conn, now);
+    g_hosts.acceptWork(slot, f.work_generation, f.work_count,
+                       f.has_work_entry ? &f.work : nullptr,
+                       f.has_work_note ? &f.note : nullptr, now);
     portEXIT_CRITICAL(&g_lock);
-    if (ready) bleUpdateWorkReadback(count?&first:nullptr,count);
 }
 
-void onStateWrite(int8_t state, const char* detail,
+// 回读只返回发起读取的那台主机自己发布的首条会话，供主机核对写入结果。
+size_t workReadbackFor(uint16_t conn, bool note, uint8_t* out) {
+    static WorkSession first;
+    uint8_t count = 0;
+    portENTER_CRITICAL(&g_lock);
+    const HostSlot* slot = g_hosts.byConn(conn);
+    if (slot && slot->count) { count = slot->count; first = slot->rows[0]; }
+    portEXIT_CRITICAL(&g_lock);
+    return note ? noteReadback(count ? &first : nullptr, count, out)
+                : workReadback(count ? &first : nullptr, count, out);
+}
+
+void onStateWrite(uint32_t host, uint16_t conn, int8_t state, const char* detail,
                   uint8_t total_sessions, uint8_t busy_sessions,
                   uint8_t intervention_kind,
                   const V7Session* sessions, uint8_t session_count) {
-    // state 0x04 (done) is a one-shot "turn finished" signal: fire the green
-    // done-pulse and settle to idle rather than persisting a "done" state.
-    if (state == kAppStateDone) {
-        g_ping_pending = true;
-        state = kAppStateIdle;
-    }
     portENTER_CRITICAL(&g_lock);
-    g_app_state = state;
-    g_app_intervention = intervention_kind;
+    HostSlot& slot = g_hosts.slotFor(host, conn, static_cast<uint64_t>(millis()));
+    // state 0x04 (done) 是一次性「本轮结束」信号：该主机转为空闲；
+    // 只有所有主机都空闲时才触发绿色完成脉冲，不覆盖另一台主机的工作或等待。
+    const bool done = g_hosts.setState(slot, state, intervention_kind, detail, total_sessions, busy_sessions);
+    if (done && g_hosts.allIdle()) g_ping_pending = true;
+    g_any_state = true;
     g_v7_session_count = session_count;
     for (uint8_t i = 0; i < session_count && i < kMaxV7Sessions; i++) {
         g_v7_sessions[i] = sessions[i];
     }
-    std::strncpy(g_app_state_detail, detail,
-                 sizeof(g_app_state_detail) - 1);
-    g_app_state_detail[sizeof(g_app_state_detail) - 1] = '\0';
-    g_total_sessions = total_sessions;
-    g_busy_sessions  = busy_sessions;
     portEXIT_CRITICAL(&g_lock);
-    Serial.printf("[STATE] %d (%s) sess=%u/%u\n",
-                  static_cast<int>(state), detail,
+    Serial.printf("[STATE] host=%08lx %d (%s) sess=%u/%u\n",
+                  static_cast<unsigned long>(host), static_cast<int>(state), detail,
                   static_cast<unsigned>(busy_sessions),
                   static_cast<unsigned>(total_sessions));
 }
@@ -348,6 +314,10 @@ void setup() {
     // calibration before claiming to know the time.
     loaded.last_update_ms  = 0;
     loaded.time_capture_ms = 0;
+    // 额度按来源保存在内存，旧 NVS 额度不再代表任何来源；等待主机补推。
+    loaded.metrics_valid = 0;
+    loaded.used_7d = loaded.limit_7d = 0;
+    loaded.title[0] = '\0';
     cc_hud::g_quota = loaded;
 
     // Build BLE state in three steps so NimBLE's "all services must exist
@@ -361,7 +331,7 @@ void setup() {
                           cc_hud::onStateWrite,
                           cc_hud::onWifiWrite);
     cc_hud::otaServerInit(cc_hud::bleGetServer());
-    cc_hud::bleSetWorkHandler(cc_hud::onWorkWrite);
+    cc_hud::bleSetWorkHandler(cc_hud::onWorkWrite, cc_hud::workReadbackFor);
     cc_hud::bleStartAdvertising();
 
     Serial.println("[BOOT] setup done");
@@ -373,6 +343,7 @@ void loop() {
     // on the legacy direct-draw path — we just stop ticking LVGL so it
     // can't overpaint the progress bar (device reboots after OTA).
     if (cc_hud::displayIsOtaActive()) {
+        cc_hud::displayOtaPark();
         delay(50);
         return;
     }
@@ -384,24 +355,23 @@ void loop() {
     int8_t force_mood;
     bool force_idle;
 
+    const uint64_t merge_ms = static_cast<uint64_t>(millis());
     portENTER_CRITICAL(&cc_hud::g_lock);
     m.quota = cc_hud::g_quota;
-    m.work_count = cc_hud::g_work_count;
-    m.work_capture_ms = cc_hud::g_work_capture_ms;
-    for (uint8_t i=0;i<m.work_count;++i) m.work[i]=cc_hud::g_work_sessions[i];
+    for (uint8_t i = 0; i < cc_hud::kMaxSources; ++i) m.source_pct[i] = cc_hud::sourcePct(cc_hud::g_sources[i]);
+    cc_hud::g_hosts.expire(merge_ms);
+    m.work_count = cc_hud::g_hosts.mergeWork(merge_ms, m.work);
+    m.work_capture_ms = merge_ms;   // mergeWork 已把各主机耗时折算到此刻
     cc_hud::g_redraw_pending = false;
     cc_hud::g_conn_pending   = false;
     if (cc_hud::g_alert_pending) {
         alert_now = true;
         cc_hud::g_alert_pending = false;
     }
-    app_state_raw  = cc_hud::g_app_state;
-    std::strncpy(m.app_detail, cc_hud::g_app_state_detail,
-                 sizeof(m.app_detail) - 1);
-    m.app_detail[sizeof(m.app_detail) - 1] = '\0';
-    m.total_sessions = cc_hud::g_total_sessions;
-    m.busy_sessions  = cc_hud::g_busy_sessions;
-    m.app_intervention = cc_hud::g_app_intervention;
+    cc_hud::g_hosts.mergeAgg(app_state_raw, m.app_intervention, m.app_detail, sizeof(m.app_detail),
+                             m.total_sessions, m.busy_sessions);
+    // 收到过状态但相关主机都已过期：回到空闲，而非旧的 thinking 兜底。
+    if (app_state_raw < 0 && cc_hud::g_any_state) app_state_raw = cc_hud::kAppStateIdle;
     m.session_count = cc_hud::g_v7_session_count;
     for (uint8_t i = 0; i < m.session_count && i < cc_hud::kMaxV7Sessions; i++) {
         m.sessions[i] = cc_hud::g_v7_sessions[i];
@@ -421,7 +391,7 @@ void loop() {
             ? (now_ms - m.quota.last_update_ms) : 0;
     m.idle_mode = force_idle || (lv_since_last > cc_hud::kIdleThresholdMs);
 
-    // 宠物心情和灯环额度只由 7D 用量决定。
+    // 宠物心情和灯环额度只由 7D 用量决定；多来源时 g_quota 取余量最低的来源。
     const uint8_t pct_7d = cc_hud::computePct(m.quota.used_7d, m.quota.limit_7d);
     const uint8_t pct = pct_7d;
     if (force_mood != cc_hud::kPetMoodAuto) {

@@ -40,4 +40,19 @@ int main(){
     m.work[2].state=3;m.work[2].kind=1;
     render(m);save("error-mixed.ppm");
     lvglUiManualAdvance();render(m);lvglUiManualAdvance();m.quota.unix_ts=1792716000;m.quota.utc_offset_min=480;std::strcpy(m.quota.idle_status,"杭州 晴 23°C");render(m);save("clock-pending.ppm");
+    // 多工具：品牌 / 动画随会话来源切换，模型行按宽度压缩，7D 取该来源额度。
+    struct Case{uint8_t client;const char* model;const char* effort;uint8_t pct;const char* file;};
+    const Case cases[]={{0,"Opus 5.5","high",21,"brand-claude.ppm"},{1,"gpt-6-astra","medium",37,"brand-codex.ppm"},
+                        {2,"Gemini 4 Neon (High)","high",10,"brand-antigravity.ppm"}};
+    lvglUiManualAdvance();   // 从上一场景的手动时钟页返回会话，恢复自动选择
+    for(const auto& c:cases){
+        LvglUiModel b;b.ble_connected=true;b.work_count=1;b.total_sessions=1;b.busy_sessions=1;b.app_state=kAppStateThinking;b.work_capture_ms=preview_ms;
+        for(auto& p:b.source_pct)p=255;b.source_pct[c.client]=c.pct;
+        auto& s=b.work[0];s.key=100+c.client;s.client_id=c.client;s.state=1;s.phase=1;s.flags=5;s.ctx_pct=9;s.elapsed_s=42;
+        std::strcpy(s.project,"cc_hud_esp32");std::strcpy(s.session_title,"multi-host-hud-support");std::strcpy(s.short_id,"8F8A");
+        std::strcpy(s.model,c.model);std::strcpy(s.effort,c.effort);std::strcpy(s.progress,"正在核对两台主机的会话合并。");
+        render(b);save(c.file);
+        for(uint32_t i=0;i<lv_obj_get_child_count(lv_screen_active());++i){auto* o=lv_obj_get_child(lv_screen_active(),i);
+            if(lv_obj_check_type(o,&lv_label_class)&&lv_obj_get_y(o)==94&&lv_obj_get_x(o)==12)std::printf("%s 模型行: %s\n",c.file,lv_label_get_text(o));}
+    }
 }

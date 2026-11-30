@@ -24,8 +24,9 @@
 
 ## 二、架构
 
-- 主机侧:常驻 daemon `host/cchud_daemon/`(adapter 层 → SessionStore/QuotaTracker/Aggregator → BleLink),取代旧无状态 hook 脚本。
+- 主机侧:常驻 daemon `host/cchud_daemon/`(adapter 层 claude / codex / antigravity → SessionStore/QuotaTracker/Aggregator → BleLink),取代旧无状态 hook 脚本。
 - 协议:BLE v7 TLV(msg_type `0x0B`),tag 表见 `docs/superpowers/specs/2026-06-24-cc-hud-roadmap-design.md` 7.4 节;旧 v1–v6 路径在固件中保留。
+- 多主机:两台 Mac 可同时直连同一设备,v7 帧带 `HOST_ID(0xA2)`,固件按主机合并(`host_merge.h`),额度按来源 `CLIENT_ID(0xA0)` 保存(`source_quota.h`)。
 - 固件:ESP32-S3 + LVGL,`firmware/src/`。协议解析剥离为纯函数 `v7_tlv.cpp`(不依赖 NimBLE/Arduino,可 native 单测)。
 
 ## 三、测试与构建
@@ -37,10 +38,10 @@
 
 ## 四、daemon 运行 / 调试
 
-- 起 daemon:`CCHUD_ADDR=<UUID> CCHUD_USE_V7=1 [CCHUD_WEATHER_CITY=杭州] host/.venv/bin/python -m cchud_daemon.cli daemon`
-- 本机设备地址:`EC875770-C5EA-539F-2A65-EAF348861E29`
-- 安装 hook:`cchud install claude|codex`(保留第三方 hook + 备份)
-- **调试需独占 BLE:先 `pkill -f "cchud_daemon.cli daemon"`**(macOS 一次只允许一个 BLE 连接)。
+- 起 daemon:`host/start-hud.sh`(读 `host/.env` 中的 `CCHUD_ADDR` 等;可重复执行,会先停掉本机旧 daemon,等效重启),或手动 `CCHUD_ADDR=<UUID> CCHUD_USE_V7=1 [CCHUD_WEATHER_CITY=杭州] host/.venv/bin/python -m cchud_daemon.cli daemon`
+- 设备地址:`EC875770-C5EA-539F-2A65-EAF348861E29` 是其中一台 Mac 上的值;macOS 外设 UUID 每台不同,另一台需用 `--discover` 自查。
+- 安装 hook:`cchud install claude|codex|antigravity`(保留第三方 hook + 备份)
+- **本机调试需独占本机 BLE:先 `pkill -f "cchud_daemon.cli daemon"`**(一台 Mac 只能有一个进程连设备;新固件允许 2 台主机同时连接,另一台不受影响)。
 - 设备发现:`host/.venv/bin/python host/push_quota.py --discover`
 
 ## 五、踩过的坑(本项目实测,务必避免)
