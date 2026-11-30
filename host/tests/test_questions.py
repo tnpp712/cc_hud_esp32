@@ -117,3 +117,15 @@ def test_new_turn_structured_partial_reply_and_environment_keep_other_questions(
     assert q.count('s')==2
     reply(q,index=0)
     assert q.ids('s')==['call:1']
+
+
+def test_exec_session_questions_are_not_pending():
+    # codex exec 没有界面可回答，Agent 会自行继续；进程退出时也不写 session_end，计入会永久残留。
+    q=QuestionTracker()
+    q.ingest('s',{'type':'session_meta','payload':{'id':'s','originator':'codex_exec','source':'exec'}},0)
+    begin(q);ask(q);accepted(q)
+    q.ingest('s',{'type':'event_msg','payload':{'type':'task_complete','turn_id':'t'}},4)
+    assert q.count('s')==0 and q.attention('s')==''
+    q.ingest('i',{'type':'session_meta','payload':{'id':'i','originator':'Codex Desktop','source':'vscode'}},0)
+    begin(q,'i');ask(q,sid='i');accepted(q,sid='i')
+    assert q.count('i')==1

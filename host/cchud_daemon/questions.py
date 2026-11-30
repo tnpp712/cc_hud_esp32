@@ -24,6 +24,7 @@ class QuestionTracker:
         self.calls = {}
         self.turns = {}
         self.closed = {}
+        self.headless = set()   # codex exec 等非交互会话：没有界面可回答，提问不计入待回答
         self.closure_path = closure_path
         self.lock = RLock()
         if closure_path:
@@ -81,6 +82,9 @@ class QuestionTracker:
             if not isinstance(p,dict): return
             kind = p.get('type')
             calls = self.calls.setdefault(sid,{})
+            if row.get('type')=='session_meta':
+                if p.get('source')=='exec' or p.get('originator')=='codex_exec': self.headless.add(sid)
+                return
             if row.get('type')=='turn_context':
                 self.turns[sid]=p.get('turn_id')
                 return
@@ -97,7 +101,7 @@ class QuestionTracker:
             if row.get('type')!='response_item': return
             if kind in ('function_call','custom_tool_call'):
                 name=str(p.get('name','')).split('.')[-1]
-                if name not in TOOLS: return
+                if name not in TOOLS or sid in self.headless: return
                 cid=p.get('call_id');turn=self.turns.get(sid)
                 if not cid or timestamp<=self._closed_before(sid,turn): return
                 try:
