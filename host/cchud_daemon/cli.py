@@ -277,7 +277,7 @@ def _daemon() -> int:
 
 
 def _name(args: list[str]) -> int:
-    """查看或设置本机在设备上的短名（两台主机同时有会话时显示在项目行前）。"""
+    """查看或设置本机在设备上的短名（显示在项目行前）。"""
     from .host_identity import clean_host_name, host_name, load_host_id
     path = Path(SOCK).with_name("host_name")
     if not args:

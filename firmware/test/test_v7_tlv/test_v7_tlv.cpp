@@ -266,14 +266,14 @@ void test_host_name_parse_and_length_limit() {
     TEST_ASSERT_EQUAL(V7_ERR_LEN, parseV7Tlv(too_long, sizeof(too_long), f));
 }
 
-// 主机标签只在两台主机同时有会话时出现；未发名称的新主机用主机号前缀，旧主机显示「旧主机」。
-void test_host_label_only_when_two_hosts_have_rows() {
+// 主机标签始终显示（单台也显示）；未发名称的新主机用主机号前缀，旧主机显示「旧主机」。
+void test_host_label_always_shown() {
     static HostTable t;
     static WorkSession out[kMaxWorkSessions];
     t = HostTable{};
     for (int i = 0; i < 4; ++i) feed(t, kHostAFrames[i], kHostAFrameLens[i], 1, 1000);
     TEST_ASSERT_EQUAL_UINT8(1, t.mergeWork(1000, out));
-    TEST_ASSERT_EQUAL_STRING("", out[0].host);            // 只有一台：界面不变
+    TEST_ASSERT_EQUAL_STRING("Mac-1111", out[0].host);    // 只有一台也标明主机
     for (int i = 0; i < 4; ++i) feed(t, kHostBFrames[i], kHostBFrameLens[i], 2, 1000);
     t.setName(t.slots[1], "公司");
     TEST_ASSERT_EQUAL_UINT8(2, t.mergeWork(1000, out));
@@ -386,7 +386,7 @@ int main(int, char**) {
     RUN_TEST(test_work_v3_identity_and_truncation);
     RUN_TEST(test_two_hosts_interleaved_frames_both_publish);
     RUN_TEST(test_host_name_parse_and_length_limit);
-    RUN_TEST(test_host_label_only_when_two_hosts_have_rows);
+    RUN_TEST(test_host_label_always_shown);
     RUN_TEST(test_hosts_expire_after_grace_or_stale_snapshot);
     RUN_TEST(test_merge_caps_rows_and_drops_history_first);
     RUN_TEST(test_agg_priority_and_pulse_waits_for_all_hosts);

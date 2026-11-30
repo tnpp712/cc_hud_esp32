@@ -261,7 +261,7 @@ void applyWork(const LvglUiModel& m, int index) {
     const WorkSession& s=valid?m.work[index]:fallback;
     const Brand& brand=brandFor(s.client_id);
     applyBrand(s.client_id);
-    // 两台主机同时有会话时，项目行前加主机短名，区分会话来自哪台电脑。
+    // 项目行前始终加主机短名，区分会话来自哪台电脑。
     const char* project=valid && s.project[0]?s.project:"等待会话信息";
     if(s.host[0]) snprintf(buf,sizeof(buf),"%s · %s",s.host,project); else snprintf(buf,sizeof(buf),"%s",project);
     setText(g_project,buf);

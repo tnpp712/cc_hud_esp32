@@ -134,14 +134,11 @@ public:
             order[j + 1][0] = cur[0]; order[j + 1][1] = cur[1];
         }
         const uint8_t count = n < kMaxWorkSessions ? n : kMaxWorkSessions;
-        uint8_t hosts_with_rows = 0;
-        for (auto& s : slots) if (s.used && s.count) ++hosts_with_rows;
         for (uint8_t i = 0; i < count; ++i) {
             const HostSlot& s = slots[order[i][0]];
             out[i] = s.rows[order[i][1]];
             out[i].index = i;
-            if (hosts_with_rows > 1) label(s, out[i].host, sizeof(out[i].host));
-            else out[i].host[0] = '\0';
+            label(s, out[i].host, sizeof(out[i].host));
             // 各主机快照时刻不同：先折算到当前时刻，调用方再以 now 作为统一捕获时刻。
             if ((out[i].flags & 1) && out[i].state != 0 && now > s.capture_ms)
                 out[i].elapsed_s += static_cast<uint32_t>((now - s.capture_ms) / 1000);

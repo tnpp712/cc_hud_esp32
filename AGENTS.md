@@ -5,7 +5,7 @@
 - 主机：`host/cchud_daemon/` ，Codex / Claude Code / Antigravity 事件适配、会话聚合、额度采集与 BLE 连接；每台主机一个 daemon。
 - 固件：`firmware/src/` ，ESP32-S3、ST7789 240×240、LVGL、24 灯环。
 - 保留 BLE UUID、NVS 命名空间、`cc-hud.local` 和旧 v1–v6 协议，避免升级破坏配网和控制功能。
-- 同时支持 Codex、Claude Code、Antigravity；设备最多 2 台主机同时连接，v7 帧带 `HOST_ID(0xA2)` 按主机合并、工作帧带 `HOST_NAME(0xA3)` 用于两台同时有会话时在项目行前标明主机，额度带 `CLIENT_ID(0xA0)` 按来源保存。未知指标必须显示未知，不能跨来源沿用额度或虚构费用。
+- 同时支持 Codex、Claude Code、Antigravity；设备最多 2 台主机同时连接，v7 帧带 `HOST_ID(0xA2)` 按主机合并、工作帧带 `HOST_NAME(0xA3)` 用于在项目行前标明主机，额度带 `CLIENT_ID(0xA0)` 按来源保存。未知指标必须显示未知，不能跨来源沿用额度或虚构费用。
 - 图标通过代码生成；屏幕中文必须纳入字体子集。更新资源时同时保留生成脚本。
 
 ## 验证

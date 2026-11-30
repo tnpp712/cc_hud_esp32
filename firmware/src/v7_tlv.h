@@ -35,7 +35,7 @@ enum V7Tag : uint8_t {
     kV7TagWorkNote         = 0x67,
     kV7TagClientId         = 0xA0,   // 额度帧来源工具:0=claude 1=codex 2=antigravity
     kV7TagHostId           = 0xA2,   // 主机 ID(u32),多主机共用设备时按主机合并
-    kV7TagHostName         = 0xA3,   // 主机短名(UTF-8 ≤12 字节),多台同时有会话时用于区分
+    kV7TagHostName         = 0xA3,   // 主机短名(UTF-8 ≤12 字节),显示在项目行前区分主机
 };
 
 // 会话列表单条(第 4 层)

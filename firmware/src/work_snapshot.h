@@ -16,7 +16,7 @@ struct WorkSession {
     char progress[145] = {}, attention[145] = {}, result[145] = {};
     char session_title[145] = {}, short_id[13] = {};
     char project[49] = {}, model[33] = {}, effort[13] = {}, detail[25] = {}, step[49] = {};
-    char host[13] = {};   // 合并时填入：多台主机同时有会话才非空，单台保持界面不变
+    char host[13] = {};   // 合并时填入主机标签，始终显示在项目行前
 };
 
 inline size_t workReadback(const WorkSession* s, uint8_t count, uint8_t* out) {
