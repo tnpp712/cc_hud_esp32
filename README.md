@@ -103,7 +103,7 @@ mkdir -p .local-backup
 nohup ./host/start-hud.sh > .local-backup/daemon.log 2>&1 &
 ```
 
-每台 Mac 只运行一个 daemon（启动会申请进程锁），另一台 Mac 的 daemon 可同时连接同一设备；首次启动生成 `~/.cchud/host_id` 供设备区分主机。调试或 OTA 前，先停止本机明确属于该项目的 daemon。macOS 的 launchd 蓝牙授权与交互终端可能不同，因此通用安装器不自动创建或启动服务；本次迁移沿用并验证了本机已有的后台服务。
+每台 Mac 只运行一个 daemon（启动会申请进程锁），另一台 Mac 的 daemon 可同时连接同一设备；首次启动生成 `~/.cchud/host_id` 供设备区分主机。调试或 OTA 前，先停止本机明确属于该项目的 daemon。手动起的 daemon 在 Mac 重启后不会恢复；推荐每台 Mac 装一次 `io.cchud.daemon` launchd 服务（开机自启、挂掉自动拉起，需给 Python 授予蓝牙权限），安装器不会自动创建，步骤见 [host/DAEMON.md](host/DAEMON.md) §3.1 。
 
 给每台 Mac 起一个短名，设备会在项目行前显示，如 `公司 · cc_hud_esp32`：
 

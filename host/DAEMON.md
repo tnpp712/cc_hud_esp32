@@ -43,7 +43,7 @@ CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 host/.venv/bin/python -m cchud_daemon.cli 
 - 把 11 个 hook(SessionStart/UserPromptSubmit/PreToolUse/PostToolUse/PostToolUseFailure/PermissionRequest/PermissionDenied/Notification/Stop/StopFailure/SessionEnd)与 statusLine 写入 `~/.claude/settings.json`,**保留该事件下已有的第三方 hook**,仅首次写入 `settings.json.cchud-bak` 备份。
 - 原有 statusLine 命令保存到 `~/.cchud/statusline-claude.cmd`,包装脚本先照常渲染原状态栏,再把 JSON 投递给 daemon。
 - 项目名取 `CLAUDE_PROJECT_DIR`,会话名 / 模型 / 上下文 / 5H·7D 额度取 statusLine,公开进展与用户中断(Esc 不触发 Stop)由 daemon 只读增量读取 transcript。
-- 渲染 `~/Library/LaunchAgents/io.cchud.daemon.plist`(含 `CCHUD_ADDR`/`CCHUD_USE_V7`)。
+- **不会**创建或启动 launchd 服务;常驻方式见 §3。
 - ⚠️ 若你曾用过旧的 `cchud-hook.sh` 直推 hook,install **不会**自动删它(只识别 `cchud-emit.sh` 旧条目)→ 需手动从 `settings.json` 删掉含 `cchud-hook.sh` 的条目,否则新旧抢 BLE。
 
 `install codex` 会:
@@ -68,14 +68,77 @@ CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 host/.venv/bin/python -m cchud_daemon.cli 
 
 ## 3. 运行
 
-> ⚠️ **macOS 蓝牙权限**:daemon 必须从**有蓝牙授权的终端**(Terminal/iTerm)启动。launchd 拉起的进程拿不到蓝牙 TCC 授权、又不弹框,会 `BLE is not authorized` 静默失败。所以 macOS 上**别用 launchd 常驻**,用终端跑(可配 tmux / `nohup` 保活)。
+两种方式任选其一,**同一台 Mac 只能跑一个 daemon**(进程锁 + 独占本机 BLE):
+
+| 方式 | 开机自启 | 挂掉自动拉起 | 关终端 / 会话后 | 适用 |
+|------|---------|-------------|----------------|------|
+| launchd 服务(推荐) | ✅ | ✅(`KeepAlive`) | 继续运行 | 日常常驻 |
+| 终端运行 | ❌ | ❌ | 随终端退出(`nohup` / tmux 可保活) | 调试、临时使用 |
+
+> 手动起的 daemon 在 Mac 重启后不会恢复,HUD 会一直无反应,这是最常见的"设备没反应"原因。日常建议用 launchd 服务。
+
+### 3.1 launchd 服务(推荐)
+
+> 旧结论"launchd 进程拿不到蓝牙 TCC 授权"已不成立:2026-12-01 在一台 Mac 实测,给 launchd 拉起的 Python 授予蓝牙权限后能正常连接。`cchud install` 不会自动装服务,每台 Mac 需按下列步骤手动装一次。
+
+**前置**:已建 `host/.venv`(Python ≥ 3.10),`host/.env` 中已写本机的 `CCHUD_ADDR`(每台 Mac 不同,用 `push_quota.py --discover` 查)与 `CCHUD_USE_V7=1`,并已按 §2 装好 hooks。
+
+**1) 渲染 plist**(按模板 `host/io.cchud.daemon.plist` 填占位,与 `render_plist` 等价):
 
 ```bash
-# 常驻运行(从有蓝牙权限的终端;cwd=host 时 -m 能找到包,无需 PYTHONPATH)
-cd host && CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 .venv/bin/python -m cchud_daemon.cli daemon
-# 首次连接 macOS 弹蓝牙授权 → 点允许
+cd <仓库路径>/host
+set -a; source .env; set +a
+sed -e "s|__PYTHON__|$PWD/.venv/bin/python|" -e "s|__HOME__|$HOME|g" -e "s|__DAEMON__|$PWD|" \
+    -e "s|__ADDR__|$CCHUD_ADDR|" -e "s|__USE_V7__|${CCHUD_USE_V7:-}|" \
+    io.cchud.daemon.plist > ~/Library/LaunchAgents/io.cchud.daemon.plist
+plutil -lint ~/Library/LaunchAgents/io.cchud.daemon.plist   # 应输出 OK
+```
 
-# 查看状态(socket / 日志末尾)
+**2) 补充其他环境变量(可选)**:launchd **不读 `host/.env`、不继承 shell 环境**,模板只带 `CCHUD_ADDR` / `CCHUD_USE_V7`。`.env` 里若还有别的变量,需手动写进 plist:
+
+```bash
+P=~/Library/LaunchAgents/io.cchud.daemon.plist
+/usr/libexec/PlistBuddy -c "Add :EnvironmentVariables:CCHUD_WEATHER_CITY string 杭州" "$P"   # 缺省为北京
+```
+
+主机短名建议用 `cchud_daemon.cli name <名称>` 写入 `~/.cchud/host_name`(launchd 也能读到),而不是 `CCHUD_HOST_NAME`。
+
+**3) 停掉终端 daemon 并加载服务**:
+
+```bash
+pkill -f "cchud_daemon.cli daemon"
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.cchud.daemon.plist
+```
+
+**4) 验证**:
+
+```bash
+launchctl print gui/$(id -u)/io.cchud.daemon | grep -E "^\s*(state|pid) ="   # state = running
+tail -f ~/.cchud/daemon.log    # launchd 下 stdout/stderr 都写这里
+```
+
+- 启动后约 20 秒内出现几条 `BLE 连接失败: Bluetooth device is turned off` 属正常(CoreBluetooth 尚未就绪),随后出现 `BLE 已连接：<UUID>` 即成功。
+- 若出现 `BLE is not authorized`:在弹出的蓝牙授权框里点允许;没弹框就到「系统设置 → 隐私与安全性 → 蓝牙」打开 Python,然后 `launchctl kickstart -k gui/$(id -u)/io.cchud.daemon` 重启。
+- 重建 venv 或升级 Homebrew Python 后解释器可能变化,若又出现 `not authorized` 就重新授权一次。
+
+**日常操作**:
+
+| 操作 | 命令 |
+|------|------|
+| 重启 | `host/start-hud.sh`(检测到服务时自动改用 `launchctl kickstart -k`) |
+| 改了 plist(环境变量 / 路径) | `launchctl bootout gui/$(id -u)/io.cchud.daemon` 后重新 `bootstrap`(`kickstart` 不会重读 plist) |
+| 换设备地址 | 改 `host/.env` 后重新执行步骤 1 → bootout → bootstrap |
+| 卸载 | `launchctl bootout gui/$(id -u)/io.cchud.daemon && rm ~/Library/LaunchAgents/io.cchud.daemon.plist` |
+
+### 3.2 终端运行
+
+从有蓝牙权限的终端(Terminal/iTerm)启动,首次连接时 macOS 会弹蓝牙授权框,点允许。仅在未装 launchd 服务时使用,否则会和服务争抢进程锁与 BLE。
+
+```bash
+host/start-hud.sh    # 读 host/.env;可重复执行,会先停掉本机旧 daemon
+# 或手动:cd host && CCHUD_ADDR=$CCHUD_ADDR CCHUD_USE_V7=1 .venv/bin/python -m cchud_daemon.cli daemon
+
+# 查看实时状态(会话 / 设备回读)
 host/.venv/bin/python -m cchud_daemon.cli status
 ```
 
@@ -83,6 +146,8 @@ host/.venv/bin/python -m cchud_daemon.cli status
 |----------|------|
 | `CCHUD_ADDR` | 设备 BLE 地址 / macOS 外设 UUID(必需) |
 | `CCHUD_USE_V7` | `1` 时 quota 走 v7 TLV(`0x0B`),否则 v6(`0x0A`) |
+| `CCHUD_WEATHER_CITY` | 空闲页天气城市,缺省 `北京` |
+| `CCHUD_HOST_NAME` | 主机短名,优先于 `~/.cchud/host_name` |
 
 ## 4. 协议:v6 与 v7
 
@@ -101,8 +166,9 @@ host/.venv/bin/python -m cchud_daemon.cli status
 | 调试时连不上设备 | daemon 常驻独占 BLE 连接(macOS 单连接)。先停 daemon 再用 `push_*.py` 直连。 |
 | daemon 起来但不推送 | 检查进程环境 `CCHUD_ADDR` 是否非空(launchd 不继承 shell 环境,靠 plist 的 `EnvironmentVariables`)。 |
 | daemon 一跑 BLE 就 `attached to a different loop` | **Python 3.9 的坑**:升到 ≥3.10(`python3.12 -m venv host/.venv` 重建并装 `bleak`)。 |
-| daemon `BLE is not authorized` | macOS 蓝牙 TCC 不授权 launchd 进程。改从有蓝牙权限的终端跑 daemon(见 §3)。 |
-| BLE 失败看不到日志 | warning 走 **stderr**,不是 `~/.cchud/daemon.log`(那个常空)。前台跑看终端,后台跑看重定向的 stderr。 |
+| 设备完全没反应(重启 Mac 后) | daemon 没在跑。`pgrep -fl "cchud_daemon.cli daemon"` 确认;装 launchd 服务(§3.1)可避免。 |
+| daemon `BLE is not authorized` | 进程没有蓝牙权限。launchd 服务到「系统设置 → 隐私与安全性 → 蓝牙」授权 Python 后 `kickstart -k`(见 §3.1);终端运行则换有蓝牙权限的终端。 |
+| BLE 失败看不到日志 | launchd 服务的 stdout/stderr 都写 `~/.cchud/daemon.log`;终端运行时 warning 走 **stderr**,前台看终端,后台看重定向文件。 |
 | Codex 启动报 `expected struct HooksToml` | config.toml 里写了 `hooks = true`,删掉。Codex 自动读 `~/.codex/hooks.json`,重启后 `Trust hooks` 即可。 |
 | Codex 状态不上报 | 装完 hooks 后**没重启 Codex 或没 Trust hooks**。重启 Codex,按提示信任 hooks。 |
 
