@@ -68,4 +68,19 @@ int main(){
             if(lv_obj_check_type(o,&lv_label_class)&&!lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN)&&lv_obj_get_y(o)>=27)
                 std::printf("%s %d,%d %dx%d %s\n",plan?"[计划]":"[无计划]",lv_obj_get_x(o),lv_obj_get_y(o),lv_obj_get_width(o),lv_obj_get_height(o),lv_label_get_text(o));}
     }
+    {   // M0 硬件答题覆盖层：接收中 / 高亮第二项 / 已发送 / 撤题
+        LvglUiModel q;q.ble_connected=true;q.app_state=kAppStateWaiting;
+        QuestionHeader h;h.qid=7;h.seq=0;h.total=2;h.option_count=3;
+        std::strcpy(h.header,"缓存层");std::strcpy(h.text,"会话缓存放在哪里？要兼顾重启后恢复和多主机同时读写。");
+        q.question.acceptHeader(1,0,h);
+        const char* labels[]={"Redis","进程内存","SQLite 文件"};
+        const char* descs[]={"独立服务，重启不丢，需要额外部署","最快，但重启即丢","单文件持久化，适合单机"};
+        QuestionOption o;o.qid=7;o.index=0;std::strcpy(o.label,labels[0]);std::strcpy(o.desc,descs[0]);q.question.acceptOption(1,o);
+        render(q);save("question-receiving.ppm");
+        for(uint8_t i=1;i<3;++i){QuestionOption x;x.qid=7;x.index=i;std::strcpy(x.label,labels[i]);std::strcpy(x.desc,descs[i]);q.question.acceptOption(1,x);}
+        QuestionAnswer a;q.question.press(kQuestionPressShort,0,a);
+        render(q);save("question.ppm");
+        q.question.press(kQuestionPressLong,0,a);render(q);save("question-sent.ppm");
+        q.question.clear(1,7);render(q);save("question-cleared.ppm");
+    }
 }

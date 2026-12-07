@@ -24,6 +24,7 @@
 #include "lvgl_ui.h"
 #include "ota_server.h"
 #include "persistence.h"
+#include "question_state.h"
 #include "wifi_ota.h"
 
 namespace cc_hud {
@@ -52,6 +53,9 @@ volatile uint8_t g_v7_session_count = 0;
 // 按来源工具分别保存额度；g_quota 的额度字段取余量最低的来源，供灯环 / 网页使用。
 SourceQuota   g_sources[kMaxSources];
 QuotaSnapshot g_source_snap[kMaxSources];
+// M0 硬件答题：当前题目（同一时刻一道）与主机发来的虚拟按键。
+QuestionSlot g_question;
+volatile uint8_t g_virtual_press = 0;
 // One-shot "an AI finished a turn" pulse request (state 0x04 = done).
 volatile bool g_ping_pending = false;
 
@@ -114,6 +118,16 @@ void onConnChange(bool connected, uint16_t conn) {
     g_conn_state   = connected;
     g_conn_pending = true;
     if (!connected) g_hosts.disconnected(conn, static_cast<uint64_t>(millis()));
+    if (!connected) g_question.dropConn(conn);
+    portEXIT_CRITICAL(&g_lock);
+}
+
+void onQuestionWrite(const V7Fields& f, uint32_t host, uint16_t conn) {
+    portENTER_CRITICAL(&g_lock);
+    if (f.has_question_header) g_question.acceptHeader(host, conn, f.question);
+    if (f.has_question_option) g_question.acceptOption(host, f.option);
+    if (f.has_question_clear)  g_question.clear(host, f.clear_qid);
+    if (f.has_button_press)    g_virtual_press = f.button_press;
     portEXIT_CRITICAL(&g_lock);
 }
 
@@ -333,6 +347,7 @@ void setup() {
                           cc_hud::onWifiWrite);
     cc_hud::otaServerInit(cc_hud::bleGetServer());
     cc_hud::bleSetWorkHandler(cc_hud::onWorkWrite, cc_hud::workReadbackFor);
+    cc_hud::bleSetQuestionHandler(cc_hud::onQuestionWrite);
     cc_hud::bleStartAdvertising();
 
     Serial.println("[BOOT] setup done");
@@ -445,11 +460,28 @@ void loop() {
     // 亮度只由手动切换决定：长按按键或网页「调暗 / 恢复」在亮、暗之间切换，默认亮。
     // 不再按夜间时段或空闲时长自动调暗，开始工作也不会改掉手动选择。
     static bool s_dim = false;
-    switch (cc_hud::buttonPoll(now_ms)) {
-        case cc_hud::kBtnShort: cc_hud::lvglUiManualAdvance(); break;
-        case cc_hud::kBtnLong:  s_dim = !s_dim; break;
-        default: break;
+    // 有题目时按键（实体或主机虚拟按键）用于答题：短按切换选项、长按确认；否则保持原功能。
+    uint8_t press = static_cast<uint8_t>(cc_hud::buttonPoll(now_ms));
+    cc_hud::QuestionAnswer answer;
+    bool consumed = false;
+    portENTER_CRITICAL(&cc_hud::g_lock);
+    if (press == cc_hud::kBtnNone) press = cc_hud::g_virtual_press;
+    cc_hud::g_virtual_press = 0;
+    if (press == cc_hud::kQuestionPressShort || press == cc_hud::kQuestionPressLong)
+        consumed = cc_hud::g_question.press(static_cast<cc_hud::QuestionPress>(press),
+                                            static_cast<uint32_t>(now_ms), answer);
+    cc_hud::g_question.expire(static_cast<uint32_t>(now_ms));
+    m.question = cc_hud::g_question;
+    portEXIT_CRITICAL(&cc_hud::g_lock);
+    if (answer.ready) {
+        uint8_t frame[cc_hud::kAnswerFrameLen];
+        cc_hud::encodeAnswer(answer, frame);
+        cc_hud::bleNotifyAnswer(frame, sizeof(frame));
+        Serial.printf("[QUESTION] answered qid=%lu index=%u\n",
+                      static_cast<unsigned long>(answer.qid), answer.index);
     }
+    if (!consumed && press == cc_hud::kBtnShort) cc_hud::lvglUiManualAdvance();
+    if (!consumed && press == cc_hud::kBtnLong)  s_dim = !s_dim;
     // Web dashboard control — same actions, zero hardware (phone buttons).
     switch (cc_hud::wifiOtaPollCommand()) {
         case cc_hud::kWebCmdNextPage:  cc_hud::lvglUiManualAdvance(); break;

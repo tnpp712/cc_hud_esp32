@@ -53,6 +53,11 @@ using WorkWriteHandler = std::function<void(const V7Fields&, uint32_t host, uint
 // 工作页回读按连接返回该主机自己发布的首条会话；note=true 时返回文字卡片。
 using WorkReadbackProvider = std::function<size_t(uint16_t conn, bool note, uint8_t* out)>;
 void bleSetWorkHandler(const WorkWriteHandler& handler, const WorkReadbackProvider& readback);
+// M0 硬件答题：题目头 / 选项 / 撤题 / 虚拟按键帧交给该回调（NimBLE 任务内调用）。
+using QuestionWriteHandler = std::function<void(const V7Fields&, uint32_t host, uint16_t conn)>;
+void bleSetQuestionHandler(const QuestionWriteHandler& handler);
+// 答案经 a7 特征值 notify 给所有已订阅主机，主机按 host_id 过滤。
+void bleNotifyAnswer(const uint8_t* data, size_t len);
 
 // Initialise NimBLE, build the quota GATT service, and configure advertising
 // metadata. DOES NOT start advertising — that's separated out so additional
