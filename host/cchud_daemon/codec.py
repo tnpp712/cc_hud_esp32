@@ -241,3 +241,54 @@ def decode_note_readback(data: bytes) -> dict:
         result[name]=data[pos:pos+n].decode('utf8');pos+=n
     if pos!=len(data): raise ValueError('设备卡片尾部异常')
     return result
+
+
+# ── M0 硬件答题 ──────────────────────────────────────────────────────────
+TAG_QUESTION_HEADER = 0x48
+TAG_QUESTION_OPTION = 0x49
+TAG_QUESTION_CLEAR = 0x4A
+TAG_BUTTON_PRESS = 0x88
+MAX_QUESTION_OPTIONS = 4
+ANSWER_FRAME_TYPE = 0x01
+
+
+def _sized(text: str, limit: int) -> bytes:
+    b = utf8_bytes(text, limit)
+    return bytes([len(b)]) + b
+
+
+def encode_question_frames(qid: int, question: dict, host_id: int | None,
+                           seq: int = 0, total: int = 1) -> list[bytes]:
+    """一道 AskUserQuestion 题目 → 题目头帧 + 每个选项一帧；字段上限与固件结构一致。"""
+    options = [o for o in question.get("options", []) if isinstance(o, dict)][:MAX_QUESTION_OPTIONS]
+    if not options:
+        raise ValueError("题目没有选项")
+    common = host_fields(host_id)
+    head = (struct.pack("<IBBB", qid, seq, max(1, total), len(options)) +
+            _sized(str(question.get("header", "")), 24) + _sized(str(question.get("question", "")), 144))
+    frames = [encode_v7(common + [(TAG_QUESTION_HEADER, head)])]
+    for index, option in enumerate(options):
+        label = str(option.get("label", "")) or f"选项{index + 1}"
+        value = (struct.pack("<IB", qid, index) + _sized(label, 48) +
+                 _sized(str(option.get("description", "")), 120))
+        frames.append(encode_v7(common + [(TAG_QUESTION_OPTION, value)]))
+    return frames
+
+
+def encode_question_clear(qid: int, host_id: int | None) -> bytes:
+    """撤题；qid=0 撤下本主机的任何题目。"""
+    return encode_v7(host_fields(host_id) + [tlv_u32(TAG_QUESTION_CLEAR, qid)])
+
+
+def encode_button_press(kind: str, host_id: int | None) -> bytes:
+    """虚拟按键：short=1 long=2。"""
+    code = {"short": 1, "long": 2}[kind]
+    return encode_v7(host_fields(host_id) + [tlv_u8(TAG_BUTTON_PRESS, code)])
+
+
+def decode_answer(data: bytes) -> tuple[int, int, int]:
+    """设备答案上行帧 [0x01][host u32][qid u32][index] → (host_id, qid, index)。"""
+    if len(data) != 10 or data[0] != ANSWER_FRAME_TYPE:
+        raise ValueError("答案帧格式错误")
+    host, qid, index = struct.unpack_from("<IIB", data, 1)
+    return host, qid, index

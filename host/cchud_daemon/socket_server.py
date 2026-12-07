@@ -12,11 +12,15 @@ OnEvents = Callable[[list[CcHudEvent]], Awaitable[None]]
 class SocketServer:
     """监听 Unix domain socket,把 hook 投递的 JSON 规范化为事件。"""
 
-    def __init__(self, path: str, on_events: OnEvents, registry: AdapterRegistry, on_status=None) -> None:
+    def __init__(self, path: str, on_events: OnEvents, registry: AdapterRegistry, on_status=None,
+                 on_ask=None, on_press=None, on_raw=None) -> None:
         self._path = path
         self._on_events = on_events
         self._registry = registry
         self._on_status = on_status
+        self._on_ask = on_ask          # 阻塞式：等设备作答后回写 hook 输出
+        self._on_press = on_press      # 虚拟按键
+        self._on_raw = on_raw          # 规范化前观察原始 hook 事件（撤题用）
         self._server: asyncio.AbstractServer | None = None
 
     async def _handle(self, reader: asyncio.StreamReader,
@@ -30,6 +34,16 @@ class SocketServer:
                 writer.write((json.dumps(self._on_status(), ensure_ascii=False) + "\n").encode())
                 await writer.drain()
                 return
+            if raw.get("op") == "ask" and self._on_ask:
+                reply = await self._on_ask(raw.get("payload") or {})
+                writer.write((json.dumps(reply, ensure_ascii=False) + "\n").encode())
+                await writer.drain()
+                return
+            if raw.get("op") == "press" and self._on_press:
+                await self._on_press(str(raw.get("kind", "")))
+                return
+            if self._on_raw:
+                self._on_raw(raw)
             evs = self._registry.normalize(raw)
             if evs:
                 await self._on_events(evs)
