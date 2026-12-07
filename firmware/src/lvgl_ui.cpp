@@ -369,6 +369,52 @@ void applyWork(const LvglUiModel& m, int index) {
         lv_image_set_src(g_icon,&g_icon_dsc[iconFor(s.detail)]);lv_obj_remove_flag(g_icon,LV_OBJ_FLAG_HIDDEN);
     }
 }
+// ── M0 硬件答题覆盖层：位于 layer_top，盖住工作页 / 时钟页，撤题后隐藏 ──
+lv_obj_t *g_q, *g_q_head, *g_q_text, *g_q_row[kMaxQuestionOptions], *g_q_opt[kMaxQuestionOptions], *g_q_desc, *g_q_hint;
+int g_q_style = -1;   // 上次着色的 (高亮, 已发送) 组合，避免每帧重设样式
+void buildQuestion() {
+    g_q=lv_obj_create(lv_layer_top());lv_obj_set_size(g_q,240,240);lv_obj_set_pos(g_q,0,0);
+    lv_obj_set_style_bg_color(g_q,lv_color_black(),0);lv_obj_set_style_border_width(g_q,0,0);
+    lv_obj_set_style_radius(g_q,0,0);lv_obj_set_style_pad_all(g_q,0,0);lv_obj_remove_flag(g_q,LV_OBJ_FLAG_SCROLLABLE);
+    g_q_head=label(g_q,12,6,216,&font_cn_16,C_AMBER);
+    g_q_text=label(g_q,12,26,216,&font_cn_16,C_FG);
+    lv_obj_set_height(g_q_text,40);lv_label_set_long_mode(g_q_text,LV_LABEL_LONG_DOT);
+    for(int i=0;i<kMaxQuestionOptions;++i){
+        g_q_row[i]=lv_obj_create(g_q);lv_obj_set_pos(g_q_row[i],8,70+i*29);lv_obj_set_size(g_q_row[i],224,26);
+        lv_obj_set_style_border_width(g_q_row[i],0,0);lv_obj_set_style_radius(g_q_row[i],5,0);
+        lv_obj_set_style_pad_all(g_q_row[i],0,0);lv_obj_remove_flag(g_q_row[i],LV_OBJ_FLAG_SCROLLABLE);
+        g_q_opt[i]=label(g_q_row[i],8,4,208,&font_cn_16,C_FG);
+    }
+    g_q_desc=label(g_q,12,190,216,&font_cn_16,C_MUTED);lv_label_set_long_mode(g_q_desc,LV_LABEL_LONG_SCROLL_CIRCULAR);
+    g_q_hint=label(g_q,12,216,216,&font_cn_16,C_MUTED);
+    lv_obj_add_flag(g_q,LV_OBJ_FLAG_HIDDEN);
+}
+void applyQuestion(const QuestionSlot& q){
+    if(!q.active){if(!lv_obj_has_flag(g_q,LV_OBJ_FLAG_HIDDEN))lv_obj_add_flag(g_q,LV_OBJ_FLAG_HIDDEN);g_q_style=-1;return;}
+    if(lv_obj_has_flag(g_q,LV_OBJ_FLAG_HIDDEN))lv_obj_remove_flag(g_q,LV_OBJ_FLAG_HIDDEN);
+    char buf[200];
+    if(q.head.total>1)std::snprintf(buf,sizeof(buf),"%s  %u/%u",q.head.header,q.head.seq+1u,q.head.total);
+    else std::snprintf(buf,sizeof(buf),"%s",q.head.header[0]?q.head.header:"请选择");
+    setText(g_q_head,buf);setText(g_q_text,q.head.text);
+    const bool sent=q.sent!=kQuestionNotSent;
+    const int style=q.highlight*2+(sent?1:0);
+    for(int i=0;i<kMaxQuestionOptions;++i){
+        if(i>=q.head.option_count){lv_obj_add_flag(g_q_row[i],LV_OBJ_FLAG_HIDDEN);continue;}
+        lv_obj_remove_flag(g_q_row[i],LV_OBJ_FLAG_HIDDEN);
+        std::snprintf(buf,sizeof(buf),"%d  %s",i+1,(q.received>>i)&1?q.options[i].label:"…");
+        setText(g_q_opt[i],buf);
+        if(style!=g_q_style){
+            const bool on=i==q.highlight;
+            lv_obj_set_style_bg_color(g_q_row[i],on?(sent?C_AMBER:C_ACCENT):lv_color_hex(0x14302A),0);
+            lv_obj_set_style_text_color(g_q_opt[i],on?lv_color_black():C_FG,0);
+        }
+    }
+    g_q_style=style;
+    setText(g_q_desc,(q.received>>q.highlight)&1?q.options[q.highlight].desc:"");
+    if(!q.ready())setText(g_q_hint,"接收中…");
+    else if(sent){std::snprintf(buf,sizeof(buf),"已发送：%s",q.options[q.sent].label);setText(g_q_hint,buf);}
+    else setText(g_q_hint,"短按切换 · 长按确认");
+}
 void alertOpacity(void* obj,int32_t value){lv_obj_set_style_opa(static_cast<lv_obj_t*>(obj),value,0);}
 void alertDone(lv_anim_t*){lv_obj_add_flag(g_alert,LV_OBJ_FLAG_HIDDEN);}
 }
@@ -383,7 +429,7 @@ void lvglUiInit() {
         for(int i=0;i<kBrands[b].count && i<kMaxBrandFrames;++i){
             imageDescriptor(g_frame_dsc[b][i],kBrands[b].frames+i*1600,40,40);g_frames[b][i]=&g_frame_dsc[b][i];
         }
-    buildWork();buildClock();applyBrand(255);
+    buildWork();buildClock();applyBrand(255);buildQuestion();
     g_alert=lv_obj_create(lv_layer_top());lv_obj_set_size(g_alert,240,240);lv_obj_set_pos(g_alert,0,0);
     lv_obj_set_style_bg_color(g_alert,C_AMBER,0);lv_obj_set_style_border_width(g_alert,0,0);lv_obj_set_style_radius(g_alert,0,0);
     lv_obj_add_flag(g_alert,LV_OBJ_FLAG_HIDDEN);lv_screen_load(g_work);
@@ -419,5 +465,6 @@ void lvglUiApply(const LvglUiModel& m){
         setText(g_status,counts.any()?notice:m.quota.idle_status);
         lv_obj_set_style_text_color(g_status,counts.errors?C_RED:counts.any()?C_AMBER:C_ACCENT,0);
     } else applyWork(m,index);
+    applyQuestion(m.question);
 }
 }

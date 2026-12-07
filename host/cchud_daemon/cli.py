@@ -37,6 +37,15 @@ SOCK = os.environ.get("CCHUD_SOCKET", os.path.join(HOME, ".cchud", "daemon.sock"
 LOG = os.path.join(HOME, ".cchud", "daemon.log")
 
 
+ASK_HOOK = "cchud-ask.sh"
+ASK_TIMEOUT_S = 600
+
+
+def _is_cchud(entry: dict) -> bool:
+    return any(name in h.get("command", "") for h in entry.get("hooks", [])
+               for name in ("cchud-emit.sh", ASK_HOOK))
+
+
 def merge_claude_settings(settings: dict, emit_path: str) -> dict:
     """纯函数:把 ClaudeAdapter 的 hook_spec 合并进 settings 字典并返回新字典。
 
@@ -51,12 +60,13 @@ def merge_claude_settings(settings: dict, emit_path: str) -> dict:
         entry = {"hooks": [{"type": "command", "command": command}]}
         # 保留该 event 下不指向 cchud-emit.sh 的第三方条目,去掉旧的 cchud 条目,再追加新 cchud 条目
         existing = hooks.get(event, [])
-        third_party = [
-            e for e in existing
-            if not any("cchud-emit.sh" in (h.get("command", ""))
-                       for h in e.get("hooks", []))
-        ]
+        third_party = [e for e in existing if not _is_cchud(e)]
         hooks[event] = third_party + [entry]
+    # 硬件答题：AskUserQuestion 的权限请求阻塞等设备作答，与终端对话框并行。
+    ask = os.path.join(os.path.dirname(emit_path), ASK_HOOK)
+    hooks["PermissionRequest"] = hooks["PermissionRequest"] + [
+        {"matcher": "AskUserQuestion",
+         "hooks": [{"type": "command", "command": shlex.quote(ask), "timeout": ASK_TIMEOUT_S}]}]
     s["hooks"] = hooks
     if spec.statusline_wrapper:
         wrapper = os.path.join(os.path.dirname(emit_path), spec.statusline_wrapper)
@@ -297,10 +307,28 @@ def _name(args: list[str]) -> int:
     return 0
 
 
+def _press(args: list[str]) -> int:
+    """虚拟按键：short 切换选项，long 确认（设备没有可用实体按键时用）。"""
+    import socket
+    kind = args[0] if args else ""
+    if kind not in ("short", "long"):
+        print("usage: cchud press short|long", file=sys.stderr)
+        return 2
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(2)
+            client.connect(SOCK)
+            client.sendall(json.dumps({"op": "press", "kind": kind}).encode() + b"\n")
+        return 0
+    except OSError as exc:
+        print(f"无法连接 daemon：{exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str]) -> int:
     """CLI 入口:子命令 daemon / install <client> / status / name。"""
     if not argv:
-        print("usage: cchud {daemon|install <claude|codex|antigravity> [--with-statusline]|status|name [名称]}", file=sys.stderr)
+        print("usage: cchud {daemon|install <claude|codex|antigravity> [--with-statusline]|status|name [名称]|press short|long}", file=sys.stderr)
         return 2
     cmd = argv[0]
     if cmd == "daemon":
@@ -311,6 +339,8 @@ def main(argv: list[str]) -> int:
         return _status()
     if cmd == "name":
         return _name(argv[1:])
+    if cmd == "press":
+        return _press(argv[1:])
     print(f"未知命令: {cmd}", file=sys.stderr)
     return 2
 

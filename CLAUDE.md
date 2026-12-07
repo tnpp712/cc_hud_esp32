@@ -54,5 +54,12 @@
 - **状态机要自愈**:纯事件驱动会因会话异常结束(关窗口 / 崩溃 / 断网,无 `Stop`)卡在最后态;daemon 用周期 tick 重聚合兜底(`_tick_loop`,TTL 过期自动回 idle)。
 - **跨语言文本用 UTF-8**:中文天气 / 标题不能 ascii 编码(会乱码),按字节安全截断别切断 CJK 字符。
 - **真机验证慢**:BLE OTA ~9 分钟(约 2.7 KB/s),能联网时优先 WiFi OTA(`pio run -e esp32s3_nano_wifi -t upload`)。
+- **USB 刷机连不上不用拆壳按 BOOT**(2026-12-06 实测):固件用 TinyUSB CDC(`ARDUINO_USB_MODE=0`),`--before=usb_reset` 常报 `No serial data received` 或 `Invalid head of packet (0x5B)`(0x5B 即 `[`,说明设备正在跑 app 打日志)。先用 1200 波特率开关一次串口让设备进下载模式(端口名会变,如 `cu.usbmodem101`),再用 `--before no_reset` 上传:
+  ```bash
+  P=$(ls /dev/cu.usbmodem* | head -1); python3 -c "import serial,time;s=serial.Serial('$P',1200);time.sleep(0.2);s.close()" 2>/dev/null; sleep 3
+  cd firmware && pio run -e esp32s3_nano_usb -t upload --upload-port $(ls /dev/cu.usbmodem* | head -1)
+  ```
+  `pio run` 没有 `-O` 选项;`PLATFORMIO_UPLOAD_FLAGS` 只会追加参数,不会覆盖原有的 `--before=usb_reset`,所以单独建了 `esp32s3_nano_usb` 环境。设备运行时串口名形如 `cu.usbmodem2884…`,进入下载模式后变成 `cu.usbmodem101` 之类。
+  Mac 完全看不到 USB 设备(`ioreg -p IOUSB` 为空)时,先排查是否插在 TP4056 充电口或用了纯充电线,再试按住 BOOT 上电。
 - **固件 clang LSP 误报**:编辑器报 `Arduino.h`/`uint8_t`/`unity.h` not found 是缺 PlatformIO include 路径的误报,以 `pio test`/`pio run` 实际结果为准。
 - **commit message 避免双引号**:`git commit -m "…含中文双引号…"` 会破坏 shell 命令,用单引号。

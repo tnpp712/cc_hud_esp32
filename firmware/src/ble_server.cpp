@@ -31,6 +31,7 @@ StateWriteHandler       g_on_state;
 WifiWriteHandler        g_on_wifi;
 WorkWriteHandler        g_on_work;
 WorkReadbackProvider    g_on_readback;
+QuestionWriteHandler    g_on_question;
 
 // Handles owned by the NimBLE stack. We keep raw pointers to push notifies.
 NimBLEServer*         g_server      = nullptr;
@@ -38,6 +39,7 @@ NimBLECharacteristic* g_quota_char  = nullptr;
 NimBLECharacteristic* g_state_char  = nullptr;
 NimBLECharacteristic* g_work_readback = nullptr;
 NimBLECharacteristic* g_note_readback = nullptr;
+NimBLECharacteristic* g_answer_char = nullptr;
 
 // Tracks whether at least one central is currently connected. Updated from
 // the server callbacks, read by the rest of the firmware via bleIsConnected.
@@ -236,6 +238,8 @@ public:
             const uint32_t host = hostKey(f.has_host_id, f.host_id, conn);
             // 额度/成本类 → QuotaSnapshot
             if (f.has_work_generation && f.has_work_count && g_on_work) g_on_work(f, host, conn);
+            if ((f.has_question_header || f.has_question_option || f.has_question_clear ||
+                 f.has_button_press) && g_on_question) g_on_question(f, host, conn);
             if (f.has_five_h_used || f.has_seven_d_used || f.has_title || f.has_cost || f.has_metrics_valid) {
                 QuotaSnapshot q;
                 q.metrics_valid = f.metrics_valid;
@@ -448,6 +452,9 @@ void bleServerInit(const QuotaWriteHandler&       on_write,
     g_note_readback->setCallbacks(&g_note_readback_cb);
     auto* health=service->createCharacteristic("12345678-aaaa-bbbb-cccc-1234567890a6",NIMBLE_PROPERTY::READ);
     health->setCallbacks(&g_health_cb);
+    g_answer_char = service->createCharacteristic("12345678-aaaa-bbbb-cccc-1234567890a7",
+                                                  NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+    g_answer_char->setValue(&empty, 1);
 
     service->start();
 
@@ -471,6 +478,16 @@ void bleStartAdvertising() {
 void bleSetWorkHandler(const WorkWriteHandler& handler, const WorkReadbackProvider& readback) {
     g_on_work = handler;
     g_on_readback = readback;
+}
+
+void bleSetQuestionHandler(const QuestionWriteHandler& handler) {
+    g_on_question = handler;
+}
+
+void bleNotifyAnswer(const uint8_t* data, size_t len) {
+    if (g_answer_char == nullptr || data == nullptr || len == 0) return;
+    g_answer_char->setValue(data, len);
+    g_answer_char->notify();
 }
 
 bool bleIsConnected() {

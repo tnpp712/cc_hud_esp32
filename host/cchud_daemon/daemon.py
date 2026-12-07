@@ -14,7 +14,8 @@ from .codec import (encode_state_0x07, encode_v7_state, encode_time_v4, encode_q
                     TAG_COST_MICRO_USD, TAG_DURATION_S, TAG_LINES_ADDED,
                     TAG_LINES_REMOVED, TAG_PLAN_MODE, TAG_TITLE)
 from .event import CcHudEvent
-from .codec import encode_work_frames
+from .codec import encode_work_frames, encode_button_press
+from .question_broker import QuestionBroker
 from .quota_tracker import QuotaTracker
 from .registry import AdapterRegistry
 from .adapters.claude import ClaudeAdapter
@@ -49,7 +50,12 @@ class Daemon:
         self._registry.register(self._claude)
         self._registry.register(CodexAdapter())
         self._registry.register(AntigravityAdapter(now=now))
-        self._sock = SocketServer(sock_path, self.on_events, self._registry, self.status)
+        self._questions = QuestionBroker(self._ble, self._host_id, now=now)
+        if hasattr(self._ble, "on_uplink"):
+            self._ble.on_uplink = self._questions.on_uplink
+        self._sock = SocketServer(sock_path, self.on_events, self._registry, self.status,
+                                  on_ask=self._questions.ask, on_press=self.press,
+                                  on_raw=self._questions.observe)
         self._titles: dict[int, str] = {}
         self._tasks = []
         self._pending_quota: dict[int, tuple[CcHudEvent, float]] = {}
@@ -73,6 +79,11 @@ class Daemon:
                     "metrics_valid": e.metrics_valid, "title": self._titles.get(cid)}
                     for cid, e in self._last_quota.items()},
                 "sessions": self._store.work_rows(self._now())}
+
+    async def press(self, kind: str) -> None:
+        """虚拟按键（无实体按键时调试 / 作答用）。"""
+        if kind in ("short", "long"):
+            await self._ble.enqueue(encode_button_press(kind, self._host_id))
 
     async def on_events(self, evs: list[CcHudEvent]) -> None:
         """分发事件:state 走状态管线,quota 走额度管线。"""
@@ -236,6 +247,7 @@ class Daemon:
         for event in list(self._last_quota.values()):
             await self._ble.enqueue(self._encode_quota(event, now))
         self._tasks.append(asyncio.create_task(self._push_time()))
+        await self._questions.resend()
 
     async def _claude_loop(self) -> None:
         while True:

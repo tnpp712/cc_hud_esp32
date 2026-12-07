@@ -17,6 +17,7 @@
 #include "persistence.h"
 #include "v7_tlv.h"   // V7Session(第 4 层会话列表)
 #include "source_quota.h"
+#include "question_state.h"
 
 namespace cc_hud {
 
@@ -45,6 +46,7 @@ struct LvglUiModel {
     bool          battery_low    = false;
     PetMood       mood          = kPetMoodHappy;
     uint64_t      now_ms        = 0;
+    QuestionSlot  question;              // M0 硬件答题：active 时覆盖整屏
 };
 
 // Bring up LVGL (tick source, display driver, both screens, assets).
