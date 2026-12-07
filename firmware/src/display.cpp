@@ -83,12 +83,27 @@ void displayInit() {
     ledcSetup(kBlPwmChannel, kBlPwmFreq, kBlPwmBits);
     ledcAttachPin(kPinLcdBl, kBlPwmChannel);
 
+    // === DIAG: drive all 5 signal lines HIGH for 20s. Measure each at the
+    // PANEL pad: a truly-connected line reads ~3.3V; an open/cold-solder one
+    // reads near 0V. This is a loaded, end-to-end continuity check. ===
+    pinMode(kPinLcdSclk, OUTPUT); digitalWrite(kPinLcdSclk, HIGH);
+    pinMode(kPinLcdMosi, OUTPUT); digitalWrite(kPinLcdMosi, HIGH);
+    pinMode(kPinLcdDc,   OUTPUT); digitalWrite(kPinLcdDc,   HIGH);
+    pinMode(kPinLcdCs,   OUTPUT); digitalWrite(kPinLcdCs,   HIGH);
+    pinMode(kPinLcdRst,  OUTPUT); digitalWrite(kPinLcdRst,  HIGH);
+    delay(60000);
+
     // SCK, MISO (unused), MOSI, CS — explicit to leave nothing to library default.
     g_spi.begin(kPinLcdSclk, /*MISO=*/-1, kPinLcdMosi, kPinLcdCs);
 
     g_tft.init(kScreenWidth, kScreenHeight, SPI_MODE0);
-    g_tft.setSPISpeed(40 * 1000 * 1000);  // 40 MHz — verified on this wiring
+    g_tft.setSPISpeed(10 * 1000 * 1000);  // 10 MHz — lowered for hand-soldered wiring
     g_tft.setRotation(0);
+    // --- DIAG: power-on color test. If the panel shows red/green/blue, the
+    // panel + SPI wiring are fine and a black screen is a UI-render issue.
+    g_tft.fillScreen(0xF800); delay(1500);  // RED
+    g_tft.fillScreen(0x07E0); delay(1500);  // GREEN
+    g_tft.fillScreen(0x001F); delay(1500);  // BLUE
     g_tft.fillScreen(kColorBg);
 
     // Panel is now cleared to the background — safe to turn the backlight on

@@ -93,9 +93,44 @@
   .legend{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 2px;font-size:12.5px;color:var(--muted)}
   .legend span{display:inline-flex;align-items:center;gap:6px}
   .sw{width:22px;height:4px;border-radius:2px;display:inline-block}
+
+  /* 左侧悬浮快速导航（放在居中正文左侧空白区，窄屏隐藏） */
+  .sidenav{position:fixed;top:64px;left:18px;width:198px;max-height:calc(100vh - 96px);
+    overflow-y:auto;padding:12px 10px;border:1px solid var(--line);border-radius:13px;
+    background:rgba(20,24,34,.72);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
+    z-index:60;font-size:12.5px}
+  .sidenav h5{margin:0 0 9px;font-size:11px;letter-spacing:.09em;color:var(--blue2);
+    text-transform:uppercase;padding-left:8px}
+  .sidenav a{display:block;color:var(--muted);text-decoration:none;padding:4px 9px;margin:1px 0;
+    border-radius:7px;border-left:2px solid transparent;line-height:1.42;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sidenav a:hover{color:var(--fg);background:rgba(255,255,255,.05)}
+  .sidenav a.active{color:var(--blue2);border-left-color:var(--blue);background:rgba(79,140,255,.12)}
+  .sidenav::-webkit-scrollbar{width:7px}
+  .sidenav::-webkit-scrollbar-thumb{background:#2a2f3a;border-radius:4px}
+  @media(max-width:1320px){.sidenav{display:none}}
 </style>
 </head>
 <body>
+<nav class="sidenav" aria-label="快速导航">
+  <h5>快速导航</h5>
+  <a href="#what">1 这是什么</a>
+  <a href="#how">2 怎么工作</a>
+  <a href="#parts">3 零件 BOM</a>
+  <a href="#tools">4 工具</a>
+  <a href="#pinmap">⚡ 引脚总表</a>
+  <a href="#solder">🔧 焊接要点</a>
+  <a href="#wiring">5 接线（核心）</a>
+  <a href="#v5">6 调 5V</a>
+  <a href="#flash">7 刷固件</a>
+  <a href="#host">8 电脑端配置</a>
+  <a href="#multi">🤖 多 AI 工具</a>
+  <a href="#upgrade">✚ 可选升级</a>
+  <a href="#drill">🔩 开孔</a>
+  <a href="#case">9 装盒</a>
+  <a href="#check">✓ 自检清单</a>
+  <a href="#trouble">10 排障</a>
+</nav>
 <div class="wrap">
 
   <h1>AI 状态灯 · 完整制作指南</h1>
@@ -109,11 +144,13 @@
     <a href="#pinmap">⚡ 引脚总表</a>
     <a href="#solder">🔧 焊接要点</a>
     <a href="#wiring">5 接线（核心）</a>
+    <a href="#wirelen">📏 线长 & 剥线</a>
     <a href="#v5">6 调 5V</a>
     <a href="#flash">7 刷固件</a>
     <a href="#host">8 电脑端配置</a>
     <a href="#multi">🤖 多 AI 工具</a>
     <a href="#upgrade">✚ 可选升级</a>
+    <a href="#drill">🔩 开孔</a>
     <a href="#case">9 装盒</a>
     <a href="#check">✓ 自检清单</a>
     <a href="#trouble">10 排障</a>
@@ -321,6 +358,9 @@
         <tr><td>数字万用表</td><td>调 MT3608 的 5V、测通断</td><td>⚠ 不能省，这步靠它保命</td></tr>
         <tr><td>热熔胶枪</td><td>固定灯环/底座</td><td>20W 小号</td></tr>
         <tr><td>剥线钳 / 尖嘴钳</td><td>剥线、弯脚</td><td>—</td></tr>
+        <tr><td>无刷电钻（45N·m）</td><td>带动开孔器/钻头给盒子开孔</td><td>⚠ 扭力很大，<b>必须用最低速 / 小离合点动</b>，否则塑料崩裂熔粘</td></tr>
+        <tr><td>16mm 金刚砂开孔器</td><td>侧面开<b>自锁开关孔</b></td><td>金刚石磨料，蘸水降温；正好配 16mm 开关</td></tr>
+        <tr><td>6.8mm 钻头</td><td>充电口/过线孔；兼作 16mm 的<b>引导孔</b></td><td>先打它定位，再上 16mm 开孔器扩孔</td></tr>
       </table>
     </div>
     <div class="sumbar">📌 <b>一句话总结：</b>烙铁 + 万用表是底线，万用表用来调 5V，没有它别接升压。</div>
@@ -348,7 +388,7 @@
   <!-- ============================ 焊接要点 ============================ -->
   <h2 id="solder"><span class="num">🔧</span>新手焊接要点</h2>
   <div class="cornell">
-    <div class="cue"><h4>线索</h4><p class="q">焊导线不焊排针，怎么焊好？</p><ul><li>先上锡，再贴合</li><li>第三只手固定</li><li>焊点套热缩管</li><li>26AWG 软线好焊</li></ul></div>
+    <div class="cue"><h4>线索</h4><p class="q">焊导线不焊排针，怎么焊好？</p><ul><li><b>线头一定先上锡</b>（搪锡）</li><li>第三只手固定</li><li>焊点套热缩管</li><li>26AWG 软线好焊</li><li class="q">多根线挤一个点怎么办？</li></ul></div>
     <div class="notes">
       <p>本方案<b>全部焊导线、不焊排针</b>（保持低高度、贴平面板）。新手按这几条做不容易翻车：</p>
       <div class="frames">
@@ -359,8 +399,29 @@
       </div>
       <div class="gate"><strong>✓ 好焊点长这样：</strong>光亮、饱满、像小山包；轻拽线不动。<b>灰暗、像球、一拽就掉 = 虚焊</b>，重焊。</div>
       <div class="warn"><strong>⚠ 最常见三个翻车：</strong>① 焊盘没上锡直接怼线 → 虚焊；② 烙铁停太久 → 焊盘脱落/烧坏元件；③ 忘了先穿热缩管 → 焊完才发现套不进去。</div>
+
+      <h3 style="margin-top:24px">要不要提前给线上锡？——<span style="color:#6ee7a0">要，而且是关键</span></h3>
+      <p><b>每根线头焊前都先「搪锡」</b>（pre-tin）：剥好的裸铜先轻轻镀上一层薄锡。好处有三：① 线芯不散开、不毛刺；② 焊接时焊盘受热时间砍半（锡已在线上，一碰即流）；③ 焊点更牢更亮。<b>26AWG 细线薄薄一层就够</b>，搪太多反而插不进焊盘、鼓成球。</p>
+
+      <h3 id="multiwire" style="margin-top:22px">⭐ 多根线焊在同一个点（本项目一定会遇到）</h3>
+      <p>这个装置有几个点是<b>「汇流点」——好几根线要落在同一个焊盘</b>上，新手最容易在这里把焊盘反复烫到脱落。先认清都有哪些：</p>
+      <table>
+        <tr><th>汇流点</th><th>有几路线挤这里</th></tr>
+        <tr><td><b>主板 GND</b>（共地）</td><td>屏 GND、灯环 GND、MT3608 OUT−，可能还有电容−、分压 GND、按钮 GND —— 最挤</td></tr>
+        <tr><td><b>MT3608 IN+</b>（开关后 3.7V）</td><td>开关来线、灯环 VCC、470µF 电容 +脚 —— 3 路</td></tr>
+        <tr><td><b>TP4056 OUT−</b> / 电池−</td><td>总负极分叉去 MT3608 IN−、共地 —— 2~3 路</td></tr>
+      </table>
+      <div class="tip"><strong>💡 正确做法：先在「线外」并成一股，再上焊盘一次焊牢</strong>（别想着在焊盘上一根根怼）：
+        <div class="frames" style="margin-top:8px">
+          <div class="frame"><span class="n">1</span><div class="t">各自搪锡</div><div class="d">要汇流的几根线头<b>分别</b>先镀锡</div></div>
+          <div class="frame"><span class="n">2</span><div class="t">并拢绞合</div><div class="d">几根裸铜<b>拧成一股</b>，烙铁一带融成一个锡头</div></div>
+          <div class="frame"><span class="n">3</span><div class="t">一次落盘</div><div class="d">这<b>一个</b>锡头再焊到焊盘——焊盘只受热一次</div></div>
+          <div class="frame"><span class="n">4</span><div class="t">套管护根</div><div class="d">汇流头整体套热缩管，防几根线根部裸铜互碰</div></div>
+        </div>
+      </div>
+      <div class="warn"><strong>⚠ 不要这样：</strong>在焊盘上堆一坨锡，然后一根根线往里怼——每怼一根焊盘就被烫一次，<b>3 根下来焊盘多半脱落</b>，而且容易假焊（看着连上、其实没融）。<b>共地（GND）线最多，强烈建议先在外面把灯环GND+电容−+分压GND 绞成一股，再用一根线接到主板 GND</b>，让主板焊盘只焊 1~2 根。</div>
     </div>
-    <div class="sumbar">📌 <b>一句话总结：</b>两边先搪锡、第三只手固定、焊前先穿热缩管、每点 2 秒内。</div>
+    <div class="sumbar">📌 <b>一句话总结：</b>每根线头先搪锡；多线共点时<b>先在线外绞成一股、融成一个锡头，再一次焊上焊盘</b>，别在焊盘上一根根怼。</div>
   </div>
 
   <!-- ============================ 5 ============================ -->
@@ -369,7 +430,7 @@
 
   <figure>
     <figcaption style="margin:0 0 10px;color:var(--fg)"><b>总装系统总览</b>（先看懂整体，再逐段焊；下面每段是它的放大）</figcaption>
-    <svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg">
+    <svg viewBox="0 0 720 322" xmlns="http://www.w3.org/2000/svg">
       <style>.bx{rx:10;stroke-width:1.5}.bt{fill:#e8eaed;font-size:12px;font-weight:bold}.lk{font-size:10.5px;font-weight:bold}.nn{fill:#9aa0aa;font-size:10px}</style>
       <!-- 主板 中心 -->
       <rect x="290" y="120" width="140" height="60" rx="10" fill="#0c2a1e" stroke="#2ecc71" stroke-width="1.5"/>
@@ -388,7 +449,7 @@
       <circle cx="620" cy="120" r="4" fill="#2ecc71"/><circle cx="644" cy="135" r="4" fill="#f1c40f"/>
       <circle cx="650" cy="160" r="4" fill="#e74c3c"/><circle cx="630" cy="182" r="4" fill="#2ecc71"/>
       <circle cx="600" cy="180" r="4" fill="#f1c40f"/><circle cx="592" cy="138" r="4" fill="#e74c3c"/>
-      <text x="620" y="206" class="bt" text-anchor="middle">③ 24 灯环</text>
+      <text x="620" y="103" class="bt" text-anchor="middle">③ 24 灯环</text>
       <!-- 主板→灯环 DIN -->
       <line x1="430" y1="145" x2="586" y2="145" stroke="#f1c40f" stroke-width="3"/>
       <text x="508" y="137" fill="#f1c40f" class="lk" text-anchor="middle">DIN 经 470Ω</text>
@@ -408,15 +469,36 @@
       <line x1="120" y1="264" x2="150" y2="264" stroke="#e74c3c" stroke-width="2.5"/>
       <line x1="240" y1="264" x2="270" y2="264" stroke="#e74c3c" stroke-width="2.5"/>
       <line x1="350" y1="264" x2="380" y2="264" stroke="#e74c3c" stroke-width="2.5"/>
-      <!-- MT3608→主板 5V -->
-      <path d="M480 258 H 520 V 180" fill="none" stroke="#e74c3c" stroke-width="2.5"/>
-      <text x="532" y="220" fill="#e74c3c" class="lk">5V→主板</text>
-      <!-- MT3608 IN+ → 灯环VCC -->
-      <path d="M455 245 V 220 H 600 V 180" fill="none" stroke="#e67e22" stroke-width="2" stroke-dasharray="4 3"/>
-      <text x="556" y="214" fill="#e67e22" class="nn">灯环VCC取此(开关后3.7V)</text>
-      <text x="360" y="300" fill="#7aa2ff" font-size="11" text-anchor="middle">电源链：电池→充电→开关→升压5V→主板 · 灯环单独从 MT3608 IN+ 取 3.7V</text>
+      <!-- 红实线：MT3608 OUT+ 5V → 主板（升到主板底部，独占左侧通道） -->
+      <path d="M470 245 V 200 H 415 V 180" fill="none" stroke="#e74c3c" stroke-width="2.5"/>
+      <circle cx="415" cy="180" r="3.5" fill="#e74c3c"/>
+      <text x="436" y="210" fill="#e74c3c" class="lk">OUT+ 5V → 主板</text>
+      <!-- 橙虚线：灯环 VCC 从「开关后 3.7V」(=MT3608 IN+) 单独取，绕底部走右侧通道上灯环 -->
+      <path d="M360 264 V 304 H 642 V 180" fill="none" stroke="#e67e22" stroke-width="2.5" stroke-dasharray="6 3"/>
+      <circle cx="360" cy="264" r="3.5" fill="#e67e22"/>
+      <circle cx="642" cy="180" r="3.5" fill="#e67e22"/>
+      <text x="500" y="318" fill="#e67e22" font-size="11" font-weight="bold" text-anchor="middle">橙线 = 灯环 VCC ← 开关后 3.7V（MT3608 IN+，⚠ 不是 5V）</text>
+      <!-- 灰：GND 共地总线（屏GND在8线里 + 灯环GND + 电源负极，全部并到这一条；与红/橙交叉处不相连） -->
+      <line x1="320" y1="224" x2="652" y2="224" stroke="#8a93a3" stroke-width="2" stroke-dasharray="5 3"/>
+      <text x="322" y="218" fill="#8a93a3" font-size="10" font-weight="bold">GND 共地</text>
+      <!-- 主板 GND 下挂到总线 -->
+      <line x1="340" y1="180" x2="340" y2="224" stroke="#8a93a3" stroke-width="2"/>
+      <circle cx="340" cy="224" r="3" fill="#8a93a3"/>
+      <!-- 灯环 GND 下挂到总线 -->
+      <line x1="600" y1="180" x2="600" y2="224" stroke="#8a93a3" stroke-width="2"/>
+      <circle cx="600" cy="224" r="3" fill="#8a93a3"/>
+      <!-- 电源负极 上接总线 -->
+      <line x1="440" y1="245" x2="440" y2="224" stroke="#8a93a3" stroke-width="2"/>
+      <circle cx="440" cy="224" r="3" fill="#8a93a3"/>
+      <text x="448" y="240" fill="#8a93a3" font-size="9.5">电源 −</text>
     </svg>
-    <figcaption><b>看懂这张就懂整体了</b>：屏用 8 线接主板；灯环 DIN 经 470Ω 接主板 D2；电源链一路串下来到主板 5V；灯环电源从开关后的 MT3608 IN+ 取 3.7V（这样开关能一起关灯环）。下面 (A)–(E) 是每段的放大接法。</figcaption>
+    <figcaption><b>看懂这张就懂整体了</b>，按线色读：<br>
+      · <b style="color:#7aa2ff">蓝</b>＝屏 8 线 SPI 接主板（VCC 进 3V3）；<br>
+      · <b style="color:#f1c40f">黄</b>＝灯环 DIN 经 470Ω 接主板 D2(GPIO5)；<br>
+      · <b style="color:#e74c3c">红实线</b>＝电源链一路串到 MT3608，<b>OUT+ 5V 上去主板</b>；<br>
+      · <b style="color:#e67e22">橙虚线</b>＝灯环 VCC <b>单独</b>从「开关后的 3.7V」(MT3608 <b>IN+</b>) 取（⚠ 不是 5V；这样开关能一起关灯环）；<br>
+      · <b style="color:#8a93a3">灰虚线</b>＝<b>GND 共地</b>：屏 GND（在 8 线里）、灯环 GND、电源负极<b>全部并到这一条</b>。<br>
+      两条电源线<b>左红右橙、互不交叉</b>；红/橙线与灰地线<b>交叉处不相连</b>（只有灰点●才是连接点）。下面 (A)–(E) 是每段的放大接法。</figcaption>
   </figure>
 
   <div class="legend">
@@ -489,6 +571,128 @@
     <figcaption><b>屏 8 线接法</b>：把屏 8 个引脚和主板对应脚<b>按同一上下顺序排成两列，平行直连</b>——这样 8 根线永不交叉。每根线两端都有焊点（●）落在引脚圆心。<b>屏 VCC → 主板 3V3，绝不接 5V。</b></figcaption>
   </figure>
 
+  <!-- (A·原理) 屏 8 根线各干嘛 + 和代码的关系（康奈尔精讲，便于人工排查） -->
+  <div class="cornell">
+    <div class="cue">
+      <h4>线索 · 本节回答</h4>
+      <ul>
+        <li class="q">8 根线各自干嘛？</li>
+        <li class="q">为啥代码写 GPIO48、板上印 D13？</li>
+        <li class="q">背光亮还黑屏，先怀疑哪几根？</li>
+        <li>把屏当「听写员」🧑‍🏫</li>
+        <li><b style="color:#ff9b8f">供电 2</b>：VCC · GND</li>
+        <li><b style="color:#ffe07a">传画面 2</b>：SCL · SDA</li>
+        <li><b style="color:#a9c6ff">控制 3</b>：RES · DC · CS</li>
+        <li><b style="color:#c3cad6">点灯 1</b>：BL</li>
+        <li><code>config.h</code> 定脚<br>→ <code>display.cpp</code> 用脚</li>
+      </ul>
+    </div>
+    <div class="notes">
+      <p><b>先记一个比喻：屏 = 一个「听写员」🧑‍🏫</b>，主板是「老师」。老师口述，听写员往纸（屏）上写字。这 8 根线，就是老师和听写员之间的 8 种沟通方式：</p>
+      <ul>
+        <li><b style="color:#ff9b8f">VCC（喂饭）</b>＝给听写员供电（3.3V），没饭吃整个人就停摆；</li>
+        <li><b style="color:#c3cad6">GND（共同地面）</b>＝两人站在同一块地面上，<b>没有共同地面，所有信号电压就没法判读</b>；</li>
+        <li><b style="color:#e6a23c">CS（点名）</b>＝老师喊「喂，说你呢」——拉低这根 = 选中这块屏，松开 = 不理它；</li>
+        <li><b style="color:#ffe07a">SCL（节拍器）</b>＝老师打拍子，每「嗒」一下，让听写员记下一个 0/1；</li>
+        <li><b style="color:#7ef0a8">SDA（嘴）</b>＝老师嘴里念的内容，一位一位（0/1）地送过去；</li>
+        <li><b style="color:#dfe6ee">DC（举牌）</b>＝老师举牌说「下面这句是<u>命令</u>（怎么写）还是<u>要写的内容</u>（像素）」；</li>
+        <li><b style="color:#a9c6ff">RES（重来）</b>＝喊「清空，从头开始」——开机时复位一下，听写员才进入待命；</li>
+        <li><b style="color:#c3cad6">BL（开灯）</b>＝房间的灯。<b>不开灯，听写员写得再好你也看不见</b>——这正是「背光亮 ≠ 屏在工作」的根源。</li>
+      </ul>
+
+      <p><b>把 8 根线按「进到屏的哪个部位」分四组看，最不容易乱：</b></p>
+      <figure>
+        <svg viewBox="0 0 720 348" xmlns="http://www.w3.org/2000/svg">
+          <style>.bt{fill:#e8eaed;font-size:12px;font-weight:bold}.nn{fill:#9aa0aa;font-size:10px}.lk{font-size:10.5px;font-weight:bold}</style>
+          <defs>
+            <marker id="arb" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="#7aa2ff"/></marker>
+            <marker id="arg" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="#9aa0aa"/></marker>
+          </defs>
+          <!-- 主板 -->
+          <rect x="22" y="150" width="120" height="80" rx="10" fill="#0c2a1e" stroke="#2ecc71" stroke-width="1.5"/>
+          <text x="82" y="184" class="bt" text-anchor="middle">① 主板 MCU</text>
+          <text x="82" y="202" class="nn" text-anchor="middle">老师 · 发令</text>
+          <!-- 屏 大盒 -->
+          <rect x="470" y="26" width="228" height="300" rx="12" fill="#12101f" stroke="#7aa2ff" stroke-width="1.5"/>
+          <text x="584" y="18" class="bt" text-anchor="middle">② 1.54″ 屏（听写员）</text>
+          <!-- 控制器 -->
+          <rect x="492" y="44" width="184" height="94" rx="8" fill="#1a1432" stroke="#7aa2ff"/>
+          <text x="584" y="76" class="bt" text-anchor="middle">ST7789 控制器</text>
+          <text x="584" y="94" class="nn" text-anchor="middle">屏的大脑 · 收命令和像素</text>
+          <text x="584" y="118" class="nn" text-anchor="middle" fill="#ff9b8f">收不到信号 → 面板就空白</text>
+          <!-- 面板 -->
+          <rect x="492" y="150" width="184" height="74" rx="8" fill="#0b0d11" stroke="#3a4150"/>
+          <text x="584" y="182" class="bt" text-anchor="middle">玻璃面板</text>
+          <text x="584" y="200" class="nn" text-anchor="middle">你看到的画面（像素）</text>
+          <!-- 背光 -->
+          <rect x="492" y="236" width="184" height="72" rx="8" fill="#241a0c" stroke="#e6a23c"/>
+          <text x="584" y="266" class="bt" text-anchor="middle">背光 LED 灯板</text>
+          <text x="584" y="284" class="nn" text-anchor="middle" fill="#e6a23c">独立的灯，和控制器无关</text>
+          <!-- 内部箭头 控制器→面板 -->
+          <path d="M584 138 V 150" stroke="#7aa2ff" stroke-width="2" marker-end="url(#arb)"/>
+          <text x="600" y="148" class="nn">刷像素</text>
+          <!-- 供电 VCC/GND → 屏盒（整屏）-->
+          <line x1="142" y1="166" x2="470" y2="58" stroke="#e74c3c" stroke-width="2.5"/>
+          <line x1="142" y1="174" x2="470" y2="68" stroke="#95a5b8" stroke-width="2.5"/>
+          <text x="232" y="100" class="lk" fill="#ff9b8f">VCC<tspan fill="#c3cad6">/GND</tspan> 供电（喂饭 + 共地）</text>
+          <!-- 数据/控制 → 控制器 -->
+          <line x1="142" y1="190" x2="492" y2="88" stroke="#f1c40f" stroke-width="2.6" marker-end="url(#arg)"/>
+          <text x="232" y="150" class="lk" fill="#ffe07a">SCL · SDA · DC · CS</text>
+          <text x="232" y="166" class="nn">节拍 + 内容 + 举牌 + 点名 → 控制器</text>
+          <!-- RES → 控制器 -->
+          <line x1="142" y1="206" x2="492" y2="116" stroke="#4f8cff" stroke-width="2.4" marker-end="url(#arg)"/>
+          <text x="232" y="196" class="lk" fill="#a9c6ff">RES 复位 → 控制器</text>
+          <!-- BL → 背光 -->
+          <line x1="142" y1="220" x2="492" y2="272" stroke="#8a93a3" stroke-width="2.6"/>
+          <text x="232" y="250" class="lk" fill="#c3cad6">BL 背光 → 灯板（绕开控制器）</text>
+          <text x="300" y="338" class="nn" text-anchor="middle">8 根全是「主板 → 屏」单向 · 背光独立，所以「背光亮」≠「控制器在工作」</text>
+        </svg>
+        <figcaption><b>看图记住一件事：</b>只有 <b style="color:#c3cad6">BL</b> 直接进「背光灯板」，其余 <b style="color:#ffe07a">SCL/SDA/DC/CS</b>、<b style="color:#a9c6ff">RES</b> 全进「控制器」。所以背光能单独亮，但只要这 5 根里有一根没通到控制器，<b>面板就一片漆黑</b>。</figcaption>
+      </figure>
+
+      <p><b>逐根速查表（角色 + 主板脚 + 代码 + 断了什么样）：</b></p>
+      <table>
+        <thead><tr><th>屏脚</th><th>角色（大白话）</th><th>主板脚（丝印·GPIO）</th><th>代码 config.h</th><th>断/坏了的现象</th></tr></thead>
+        <tbody>
+          <tr><td><b style="color:#c3cad6">GND</b></td><td>共同地面（电压基准）</td><td>GND</td><td><span class="muted">无需配置（基准）</span></td><td>整屏不工作、行为乱跳</td></tr>
+          <tr><td><b style="color:#ff9b8f">VCC</b></td><td>喂饭（3.3V 供电）</td><td>3V3 <b style="color:#ffb38a">⚠ 不接 5V</b></td><td><span class="muted">无需配置（供电）</span></td><td>全黑，<b>连背光都不亮</b></td></tr>
+          <tr><td><b style="color:#ffe07a">SCL</b></td><td>节拍器（时钟）</td><td>D13 · GPIO48</td><td><code>kPinLcdSclk = 48</code></td><td>背光亮、<b>黑屏</b>（没节拍）</td></tr>
+          <tr><td><b style="color:#7ef0a8">SDA</b></td><td>嘴（数据 MOSI）</td><td>D11 · GPIO38</td><td><code>kPinLcdMosi = 38</code></td><td>背光亮、<b>黑屏</b>（没内容）</td></tr>
+          <tr><td><b style="color:#a9c6ff">RES</b></td><td>重来（复位）</td><td>D8 · GPIO17</td><td><code>kPinLcdRst = 17</code></td><td><b>黑屏</b>（控制器没复位）</td></tr>
+          <tr><td><b style="color:#dfe6ee">DC</b></td><td>举牌（命令/数据）</td><td>D7 · GPIO10</td><td><code>kPinLcdDc = 10</code></td><td><b>黑屏</b>或花屏</td></tr>
+          <tr><td><b style="color:#e6a23c">CS</b></td><td>点名（片选）</td><td>D10 · GPIO21</td><td><code>kPinLcdCs = 21</code></td><td>背光亮、<b>黑屏</b>（没被选中）</td></tr>
+          <tr><td><b style="color:#c3cad6">BL</b></td><td>开灯（背光）</td><td>D9 · GPIO18</td><td><code>kPinLcdBl = 18</code></td><td>屏在显示但灯灭，<b>强光斜照能看到画面</b></td></tr>
+        </tbody>
+      </table>
+
+      <h3>这些脚在代码里定义在哪？</h3>
+      <p>分两个文件，各管一摊：<code>config.h</code> 只<b>声明</b>「每根线用哪个 GPIO」，<code>display.cpp</code> 拿这些声明去<b>真正驱动</b>屏。</p>
+      <pre><code>// firmware/src/config.h —— 定义「每根线 = 哪个 GPIO」
+constexpr uint8_t kPinLcdSclk = 48;  // SCL = Serial Clock（串行时钟）            ← 丝印 D13
+constexpr uint8_t kPinLcdMosi = 38;  // SDA = Serial Data / MOSI Master-Out-Slave-In（数据）← 丝印 D11
+constexpr uint8_t kPinLcdRst  = 17;  // RES = Reset（复位）                       ← 丝印 D8
+constexpr uint8_t kPinLcdDc   = 10;  // DC  = Data/Command（数据/命令 选择）       ← 丝印 D7
+constexpr uint8_t kPinLcdCs   = 21;  // CS  = Chip Select（片选 选中本屏）         ← 丝印 D10
+constexpr uint8_t kPinLcdBl   = 18;  // BL  = Backlight（背光）                   ← 丝印 D9</code></pre>
+      <pre><code>// firmware/src/display.cpp —— 拿上面的定义「真正驱动屏」
+// ① 把 CS / DC / RES 交给 ST7789 驱动对象（这三根由库自动控制）
+Adafruit_ST7789 g_tft(&amp;g_spi, kPinLcdCs, kPinLcdDc, kPinLcdRst);
+
+void displayInit() {
+    // ② 背光 BL 接 PWM，可调亮度（长按按钮调暗，改的就是这里）
+    ledcAttachPin(kPinLcdBl, kBlPwmChannel);
+    displaySetBacklight(100);
+    // ③ SPI 总线：把 时钟SCL / 数据SDA / 片选CS 告诉它
+    g_spi.begin(kPinLcdSclk, /*MISO 用不到*/-1, kPinLcdMosi, kPinLcdCs);
+    g_tft.init(240, 240);   // 复位 + 初始化 ST7789（会自动操作 RES）
+}</code></pre>
+      <div class="warn"><strong>⚠ 代码写 GPIO、板上印 Dx，别搞混！</strong>代码里清一色是 <b>GPIO 号</b>（芯片真实管脚编号，如 GPIO48）；开发板为了模仿 Arduino Nano，丝印却印成 <b>Dx</b>（如 D13）。两者是固定映射：<code>D13=GPIO48 · D11=GPIO38 · D8=GPIO17 · D7=GPIO10 · D10=GPIO21 · D9=GPIO18</code>。<b>接线照丝印 Dx，看代码照 GPIO，靠这张表换算。</b>克隆板的 Dx→GPIO 映射可能和正版不同，对不上就黑屏——这也是要逐根核对的原因。</div>
+
+      <div class="gate bad"><strong>对照你现在的故障 ▸</strong> 背光亮（说明 <b style="color:#ff9b8f">VCC</b>、<b style="color:#c3cad6">GND</b>、<b style="color:#c3cad6">BL</b> 三根都正常）+ 整屏纯黑 → 故障必在「进控制器」的 5 根：<b style="color:#ffe07a">SCL</b> / <b style="color:#7ef0a8">SDA</b> / <b style="color:#dfe6ee">DC</b> / <b style="color:#e6a23c">CS</b> / <b style="color:#a9c6ff">RES</b>。对每根逐一确认：①真的连通（带电压实测，不只是通断）②没焊反（SCL↔SDA、DC↔CS 最易反）③杜邦线/排针没松。</div>
+    </div>
+    <div class="sumbar"><b>一句话总结：</b>8 根线 = 供电2（VCC/GND）+ 传画面2（SCL/SDA）+ 控制3（RES/DC/CS）+ 背光1（BL）；代码在 <code>config.h</code> 按 <b>GPIO 号</b>定义、<code>display.cpp</code> 调用，板上丝印 <b>Dx</b> 要按「D13=GPIO48…」对照；<b>背光亮还黑屏，病根必在「进控制器」的 5 根线（SCL/SDA/DC/CS/RES）里。</b></div>
+  </div>
+
   <!-- (B) 灯环 -->
   <h3>(B) 灯环 ↔ 主板（含 470Ω 电阻 + 470µF 电容）</h3>
   <div class="warn"><strong>⚠ 灯环 DIN 接的是主板 GPIO5。</strong>注意：很多 ESP32-S3 Nano 克隆板<b>丝印写 D2 才是 GPIO5</b>（丝印的「D5」往往不是 GPIO5）。本指南固件按 <code>GPIO5</code> 配置——接到丝印 <b>D2</b> 那个脚。灯不亮先怀疑这里。</div>
@@ -544,10 +748,10 @@
       <!-- GND: 灯环GND(256,245) → 下 → 锂电- ; 并分叉到主板GND(共地) -->
       <path d="M256 245 V 312 H 536" fill="none" stroke="#95a5b8" stroke-width="2.5"/>
       <circle cx="256" cy="245" r="3" fill="#95a5b8"/><circle cx="540" cy="312" r="3" fill="#95a5b8"/>
-      <!-- 共地分叉：从GND线(420,312)上引到主板GND(540,112) -->
-      <path d="M420 312 V 112 H 540" fill="none" stroke="#95a5b8" stroke-width="1.6" stroke-dasharray="4 3"/>
-      <circle cx="420" cy="312" r="3" fill="#95a5b8"/><circle cx="540" cy="112" r="3" fill="#95a5b8"/>
-      <text x="430" y="210" class="nn">共地（虚线）</text>
+      <!-- 共地分叉：从GND线(500,312)上引到主板GND(540,112)，走右侧避开 DIN 黄线 -->
+      <path d="M500 312 V 112 H 540" fill="none" stroke="#95a5b8" stroke-width="1.6" stroke-dasharray="4 3"/>
+      <circle cx="500" cy="312" r="3" fill="#95a5b8"/><circle cx="540" cy="112" r="3" fill="#95a5b8"/>
+      <text x="508" y="206" class="nn">共地（虚线）</text>
 
       <!-- 电容：跨在 VCC(y=288) 与 GND(y=312) 之间，竖直，极性符号，位于 x=360 -->
       <!-- 正极引线从 VCC 线 (360,288) 下到 +板 -->
@@ -560,6 +764,7 @@
       <text x="360" y="334" class="nn" text-anchor="middle">470µF 电容（长脚+ 接 VCC）</text>
 
       <text x="360" y="352" fill="#e67e22" font-size="11.5" text-anchor="middle" font-weight="bold">⚠ 接 DIN 不接 DOUT · 电容长脚(+)朝 VCC 别接反 · 灯环与主板必须共地</text>
+      <text x="620" y="200" fill="#9aa0aa" font-size="9.5" text-anchor="middle">线交叉无● = 不相连</text>
     </svg>
     <figcaption><b>灯环接法（3.7V 直供）</b>：DIN 经 <b>470Ω</b>（靠灯环端，画成折线电阻、导线从中穿过）接主板 <b>D2=GPIO5</b>；VCC 接 <b>MT3608 IN+（开关之后的 3.7V）</b>——这样开关能一起关掉灯环；GND 与主板<b>共地</b>（虚线）；VCC↔GND 间跨一个 <b>470µF 电容</b>，<b>长脚正极朝 VCC</b>（符号长直板=+、短弧板=−）。</figcaption>
   </figure>
@@ -576,65 +781,109 @@
   <p>这是「有先后顺序」的部分，用<b>分镜格</b>一步一步看，再看整图：</p>
   <div class="frames">
     <div class="frame"><span class="n">1</span><div class="t">电池 → TP4056</div><div class="d">电池 +/− 焊到 TP4056 的 <b>B+ / B−</b></div></div>
-    <div class="frame"><span class="n">2</span><div class="t">TP4056 → 开关</div><div class="d">OUT+ 接自锁开关一脚；OUT− 留作总负极</div></div>
-    <div class="frame"><span class="n">3</span><div class="t">开关 → MT3608</div><div class="d">开关另一脚 → MT3608 <b>IN+</b>；OUT− → IN−</div></div>
+    <div class="frame"><span class="n">2</span><div class="t">TP4056 → 开关</div><div class="d">OUT+ → 开关 <b>C</b> 脚；OUT− 留作总负极</div></div>
+    <div class="frame"><span class="n">3</span><div class="t">开关 → MT3608</div><div class="d">开关 <b>NO</b> → MT3608 <b>IN+</b>；<b>NC 不接</b>；OUT− → IN−</div></div>
     <div class="frame"><span class="n">4</span><div class="t">先调 5V！</div><div class="d">⚠ MT3608 单独通电，万用表拧到 <b>5.0V</b></div></div>
     <div class="frame"><span class="n">5</span><div class="t">MT3608 → 主板</div><div class="d">调好后 OUT+/OUT− → 主板 <b>5V / GND</b></div></div>
   </div>
   <figure>
-    <svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg">
-      <style>.bx{fill:#1d212b;stroke:#2a2f3a;stroke-width:1.5}.ti{fill:#e8eaed;font-size:12px;font-weight:bold}.pl{font-size:10px;font-weight:bold}.nn{fill:#9aa0aa;font-size:10px}.pin{stroke:#0b0d11;stroke-width:1}</style>
-      <!-- 五个盒子横排，正交连接 -->
+    <svg viewBox="0 0 720 224" xmlns="http://www.w3.org/2000/svg">
+      <style>.bx{fill:#1d212b;stroke:#2a2f3a;stroke-width:1.5}.ti{fill:#e8eaed;font-size:11.5px;font-weight:bold}.pl{font-size:10px;font-weight:bold}.nn{fill:#9aa0aa;font-size:10px}.pin{stroke:#0b0d11;stroke-width:1}</style>
+      <!-- 单排线性：电池→TP4056→开关→MT3608→主板；上排=正(y104)、下排=负(y136) -->
       <!-- 电池 -->
-      <rect x="20" y="110" width="96" height="74" rx="9" class="bx" stroke="#e67e22"/>
-      <text x="68" y="100" class="ti" text-anchor="middle">🔋 电池</text>
-      <circle cx="116" cy="132" r="4" fill="#e74c3c" class="pin"/><text x="108" y="128" fill="#e74c3c" class="pl" text-anchor="end">+</text>
-      <circle cx="116" cy="162" r="4" fill="#95a5b8" class="pin"/><text x="108" y="158" fill="#95a5b8" class="pl" text-anchor="end">−</text>
+      <rect x="24" y="74" width="80" height="80" rx="9" class="bx" stroke="#e67e22"/>
+      <text x="64" y="64" class="ti" text-anchor="middle">🔋 电池</text>
+      <circle cx="104" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="96" y="100" fill="#e74c3c" class="pl" text-anchor="end">+</text>
+      <circle cx="104" cy="136" r="4" fill="#95a5b8" class="pin"/><text x="96" y="132" fill="#95a5b8" class="pl" text-anchor="end">−</text>
       <!-- TP4056 -->
-      <rect x="176" y="96" width="120" height="104" rx="9" class="bx" stroke="#4f8cff"/>
-      <text x="236" y="88" class="ti" text-anchor="middle">⑤ TP4056 充电</text>
-      <rect x="216" y="84" width="40" height="10" rx="2" fill="#2a2f3a"/>
-      <circle cx="176" cy="132" r="4" fill="#e74c3c" class="pin"/><text x="184" y="128" fill="#e74c3c" class="pl">B+</text>
-      <circle cx="176" cy="162" r="4" fill="#95a5b8" class="pin"/><text x="184" y="158" fill="#95a5b8" class="pl">B−</text>
-      <circle cx="296" cy="132" r="4" fill="#e74c3c" class="pin"/><text x="288" y="128" fill="#e74c3c" class="pl" text-anchor="end">OUT+</text>
-      <circle cx="296" cy="180" r="4" fill="#95a5b8" class="pin"/><text x="288" y="176" fill="#95a5b8" class="pl" text-anchor="end">OUT−</text>
-      <!-- 开关 -->
-      <rect x="356" y="100" width="96" height="60" rx="9" class="bx" stroke="#8a93a3"/>
-      <text x="404" y="92" class="ti" text-anchor="middle">⑦ 自锁开关</text>
-      <circle cx="356" cy="130" r="4" fill="#e74c3c" class="pin"/><text x="364" y="126" fill="#9aa0aa" class="pl">a</text>
-      <circle cx="452" cy="130" r="4" fill="#e74c3c" class="pin"/><text x="444" y="126" fill="#9aa0aa" class="pl" text-anchor="end">b</text>
+      <rect x="128" y="74" width="112" height="80" rx="9" class="bx" stroke="#4f8cff"/>
+      <text x="184" y="64" class="ti" text-anchor="middle">⑤ TP4056 充电</text>
+      <circle cx="128" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="136" y="100" fill="#e74c3c" class="pl">B+</text>
+      <circle cx="128" cy="136" r="4" fill="#95a5b8" class="pin"/><text x="136" y="132" fill="#95a5b8" class="pl">B−</text>
+      <circle cx="240" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="232" y="100" fill="#e74c3c" class="pl" text-anchor="end">OUT+</text>
+      <circle cx="240" cy="136" r="4" fill="#95a5b8" class="pin"/><text x="232" y="132" fill="#95a5b8" class="pl" text-anchor="end">OUT−</text>
+      <!-- 开关（只在正极链上：C 进、NO 出；负极从它下方绕过） -->
+      <rect x="262" y="74" width="94" height="80" rx="9" class="bx" stroke="#8a93a3"/>
+      <text x="309" y="64" class="ti" text-anchor="middle">⑦ 自锁开关</text>
+      <circle cx="262" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="270" y="100" fill="#9aa0aa" class="pl">C</text>
+      <circle cx="356" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="348" y="100" fill="#9aa0aa" class="pl" text-anchor="end">NO</text>
+      <text x="309" y="134" fill="#9aa0aa" font-size="8.5" text-anchor="middle">NC 不接 · +/−灯脚见下图</text>
       <!-- MT3608 -->
-      <rect x="356" y="196" width="120" height="80" rx="9" class="bx" stroke="#4f8cff" stroke-width="2"/>
-      <text x="416" y="216" class="ti" text-anchor="middle">⑥ MT3608 升压</text>
-      <circle cx="356" cy="240" r="4" fill="#e74c3c" class="pin"/><text x="364" y="236" fill="#e74c3c" class="pl">IN+</text>
-      <circle cx="356" cy="262" r="4" fill="#95a5b8" class="pin"/><text x="364" y="258" fill="#95a5b8" class="pl">IN−</text>
-      <circle cx="476" cy="240" r="4" fill="#e74c3c" class="pin"/><text x="468" y="236" fill="#e74c3c" class="pl" text-anchor="end">OUT+</text>
-      <circle cx="476" cy="262" r="4" fill="#95a5b8" class="pin"/><text x="468" y="258" fill="#95a5b8" class="pl" text-anchor="end">OUT−</text>
+      <rect x="378" y="74" width="120" height="80" rx="9" class="bx" stroke="#4f8cff" stroke-width="2"/>
+      <text x="438" y="64" class="ti" text-anchor="middle">⑥ MT3608 升压</text>
+      <circle cx="378" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="386" y="100" fill="#e74c3c" class="pl">IN+</text>
+      <circle cx="378" cy="136" r="4" fill="#95a5b8" class="pin"/><text x="386" y="132" fill="#95a5b8" class="pl">IN−</text>
+      <circle cx="498" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="490" y="100" fill="#e74c3c" class="pl" text-anchor="end">OUT+</text>
+      <circle cx="498" cy="136" r="4" fill="#95a5b8" class="pin"/><text x="490" y="132" fill="#95a5b8" class="pl" text-anchor="end">OUT−</text>
       <!-- 主板 -->
-      <rect x="560" y="196" width="120" height="80" rx="9" class="bx" stroke="#2ecc71"/>
-      <text x="620" y="216" class="ti" text-anchor="middle">① 主板</text>
-      <circle cx="560" cy="240" r="4" fill="#e74c3c" class="pin"/><text x="568" y="236" fill="#e74c3c" class="pl">5V</text>
-      <circle cx="560" cy="262" r="4" fill="#95a5b8" class="pin"/><text x="568" y="258" fill="#95a5b8" class="pl">GND</text>
+      <rect x="540" y="74" width="120" height="80" rx="9" class="bx" stroke="#2ecc71"/>
+      <text x="600" y="64" class="ti" text-anchor="middle">① 主板</text>
+      <circle cx="540" cy="104" r="4" fill="#e74c3c" class="pin"/><text x="548" y="100" fill="#e74c3c" class="pl">5V</text>
+      <circle cx="540" cy="136" r="4" fill="#95a5b8" class="pin"/><text x="548" y="132" fill="#95a5b8" class="pl">GND</text>
 
-      <!-- 连线（正交） -->
-      <!-- 1 电池+ → B+ -->
-      <line x1="116" y1="132" x2="176" y2="132" stroke="#e74c3c" stroke-width="2.5"/>
-      <!-- 电池- → B- -->
-      <line x1="116" y1="162" x2="176" y2="162" stroke="#95a5b8" stroke-width="2.5"/>
-      <!-- 2 OUT+ → 开关a -->
-      <path d="M296 132 H 326 V 130 H 356" fill="none" stroke="#e74c3c" stroke-width="2.5"/>
-      <!-- 3 开关b → IN+ : 右出，下行，回到IN+ -->
-      <path d="M452 130 H 500 V 240 H 476" fill="none" stroke="#e74c3c" stroke-width="2.5"/>
-      <text x="506" y="190" class="nn" fill="#e74c3c">开关→IN+</text>
-      <!-- OUT- → IN-  (TP的OUT- 走下方到 MT IN-) -->
-      <path d="M296 180 H 320 V 262 H 356" fill="none" stroke="#95a5b8" stroke-width="2.5"/>
-      <!-- 5 MT OUT+/OUT- → 主板（虚线，调好5V后接） -->
-      <path d="M476 240 H 560" fill="none" stroke="#e74c3c" stroke-width="2.5" stroke-dasharray="5 4"/>
-      <path d="M476 262 H 560" fill="none" stroke="#95a5b8" stroke-width="2.5" stroke-dasharray="5 4"/>
-      <text x="518" y="228" class="nn" fill="#e67e22" font-weight="bold" text-anchor="middle">调好5V才接!</text>
+      <!-- 正极链（红, y104）：相邻直连，无交叉 -->
+      <line x1="104" y1="104" x2="128" y2="104" stroke="#e74c3c" stroke-width="2.5"/>
+      <line x1="240" y1="104" x2="262" y2="104" stroke="#e74c3c" stroke-width="2.5"/>
+      <line x1="356" y1="104" x2="378" y2="104" stroke="#e74c3c" stroke-width="3"/>
+      <text x="367" y="92" fill="#e74c3c" font-size="8.5" text-anchor="middle">NO→IN+</text>
+      <path d="M498 104 H 540" fill="none" stroke="#e74c3c" stroke-width="2.5" stroke-dasharray="5 4"/>
+      <!-- 负极链（灰, y136）：OUT− 从开关下方绕到 IN− -->
+      <line x1="104" y1="136" x2="128" y2="136" stroke="#95a5b8" stroke-width="2.5"/>
+      <path d="M240 136 V 172 H 378 V 136" fill="none" stroke="#95a5b8" stroke-width="2.5"/>
+      <text x="300" y="188" fill="#9aa0aa" font-size="9" text-anchor="middle">OUT− → IN−（走线从开关下方过）</text>
+      <path d="M498 136 H 540" fill="none" stroke="#95a5b8" stroke-width="2.5" stroke-dasharray="5 4"/>
+      <text x="519" y="120" fill="#e67e22" font-size="8.5" font-weight="bold" text-anchor="middle">调好5V才接</text>
+
+      <text x="360" y="210" fill="#e67e22" font-size="10" font-weight="bold" text-anchor="middle">⚠ 灯环 VCC 与开关灯 + 都在「开关之后」取（IN+ 侧 3.7V / OUT+ 侧 5V）——见上面 5 脚图</text>
     </svg>
-    <figcaption><b>电源链</b>：实线先焊，<b>虚线（MT3608→主板）等第 4 步调好 5V 再接</b>。<b>灯环不接这条 5V</b>，它从 <b>MT3608 IN+（开关之后的 3.7V）</b>取电（见 B 节）——这样开关能同时关掉主板和灯环。红=正极、灰=负极，别接反。<br><b>充电方法</b>：USB-C 插 TP4056 自己的口（不是主板口）；充电时把主开关拨「关」，防 USB / 升压 / 电池三路反灌。⚠ 若 TP4056 缺 CC 电阻，<b>C-to-C 线充不进（无灯）→ 改用 USB-A→C 线</b>（见排障）。</figcaption>
+    <figcaption><b>电源链（线性单排，左→右一路串）</b>：电池 → TP4056 → 开关 → MT3608 → 主板。<b>关键：开关 NO 进 MT3608 的 IN+（升压前的输入侧），不是 OUT+！</b> IN = 输入(电池侧 3.7V)、OUT = 输出(升压后 5V 去主板)，接反会把 3.7V 直接灌到 5V 输出端。实线先焊，<b>虚线（MT3608 OUT→主板）等第 4 步调好 5V 再接</b>。<b>灯环不接这条 5V</b>，它也从 <b>MT3608 IN+（开关之后的 3.7V）</b>取电（见 B 节）——这样开关能同时关掉主板和灯环。红=正极、灰=负极，别接反。<br><b>充电方法</b>：USB-C 插 TP4056 自己的口（不是主板口）；充电时把主开关拨「关」，防 USB / 升压 / 电池三路反灌。⚠ 若 TP4056 缺 CC 电阻，<b>C-to-C 线充不进（无灯）→ 改用 USB-A→C 线</b>（见排障）。</figcaption>
   </figure>
+
+  <p style="margin-top:22px"><b>你的开关是「带灯 5 脚」版（+ − NC NO C）</b>——<b>灯</b>和<b>触点</b>是<b>互相独立</b>的两组，分开接：</p>
+  <div class="tip"><strong>💡 一句话：</strong><b>触点用 C + NO</b>（串进上面电源链：C→TP4056 OUT+、NO→MT3608 IN+，<b>NC 空着不接</b>）；<b>灯用 + −</b>（+→MT3608 OUT+ 5V、−→GND），做「开机即亮」的电源指示。</div>
+  <figure>
+    <svg viewBox="0 0 720 296" xmlns="http://www.w3.org/2000/svg">
+      <style>.pl{font-size:11px;font-weight:bold}.pin{stroke:#0b0d11;stroke-width:1}.dest{font-size:11.5px;font-weight:bold}</style>
+      <!-- 开关本体 -->
+      <rect x="60" y="56" width="160" height="200" rx="12" fill="#11151d" stroke="#8a93a3" stroke-width="1.5"/>
+      <text x="140" y="44" fill="#e8eaed" font-size="12.5" font-weight="bold" text-anchor="middle">⑦ 16mm 带灯自锁开关（背面 5 脚）</text>
+      <line x1="60" y1="150" x2="220" y2="150" stroke="#2a2f3a" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="135" y="88" fill="#5fd6ef" font-size="11" font-weight="bold" text-anchor="middle">灯 LED</text>
+      <text x="135" y="214" fill="#cfd6e0" font-size="11" font-weight="bold" text-anchor="middle">开关触点</text>
+
+      <!-- + 灯正极 -->
+      <circle cx="220" cy="96" r="4.5" fill="#e74c3c" class="pin"/><text x="208" y="100" fill="#e74c3c" class="pl" text-anchor="end">+</text>
+      <line x1="220" y1="96" x2="420" y2="96" stroke="#e74c3c" stroke-width="2.5"/>
+      <circle cx="420" cy="96" r="3" fill="#e74c3c"/>
+      <text x="430" y="100" fill="#ff9b8f" class="dest">→ MT3608 OUT+（5V）</text>
+      <text x="430" y="114" fill="#9aa0aa" font-size="9.5">灯正极 · 开机即亮、关机灭</text>
+      <!-- − 灯负极 -->
+      <circle cx="220" cy="130" r="4.5" fill="#95a5b8" class="pin"/><text x="208" y="134" fill="#95a5b8" class="pl" text-anchor="end">−</text>
+      <line x1="220" y1="130" x2="420" y2="130" stroke="#95a5b8" stroke-width="2.5"/>
+      <circle cx="420" cy="130" r="3" fill="#95a5b8"/>
+      <text x="430" y="134" fill="#c3cad6" class="dest">→ GND（共地）</text>
+      <!-- NC 不接 -->
+      <circle cx="220" cy="170" r="4.5" fill="#5a6472" class="pin"/><text x="208" y="174" fill="#9aa0aa" class="pl" text-anchor="end">NC</text>
+      <line x1="220" y1="170" x2="300" y2="170" stroke="#5a6472" stroke-width="2.5" stroke-dasharray="4 3"/>
+      <text x="312" y="174" fill="#e67e22" class="dest">✗ 不接（NC 常闭，留空）</text>
+      <!-- NO 触点 -->
+      <circle cx="220" cy="206" r="4.5" fill="#e74c3c" class="pin"/><text x="208" y="210" fill="#e74c3c" class="pl" text-anchor="end">NO</text>
+      <line x1="220" y1="206" x2="420" y2="206" stroke="#e74c3c" stroke-width="2.5"/>
+      <circle cx="420" cy="206" r="3" fill="#e74c3c"/>
+      <text x="430" y="210" fill="#ff9b8f" class="dest">→ MT3608 IN+</text>
+      <text x="430" y="224" fill="#9aa0aa" font-size="9.5">开关后 3.7V · 也给灯环 VCC 取电</text>
+      <!-- C 公共端 -->
+      <circle cx="220" cy="240" r="4.5" fill="#e74c3c" class="pin"/><text x="208" y="244" fill="#e74c3c" class="pl" text-anchor="end">C</text>
+      <line x1="220" y1="240" x2="420" y2="240" stroke="#e74c3c" stroke-width="2.5"/>
+      <circle cx="420" cy="240" r="3" fill="#e74c3c"/>
+      <text x="430" y="244" fill="#ff9b8f" class="dest">→ TP4056 OUT+</text>
+      <text x="430" y="258" fill="#9aa0aa" font-size="9.5">电池侧来电</text>
+
+      <text x="135" y="280" fill="#9aa0aa" font-size="9.5" text-anchor="middle">灯组与触点组互相独立</text>
+    </svg>
+    <figcaption><b>带灯开关 5 脚接法</b>：上半<b>灯</b>组 <b>+→MT3608 OUT+(5V)</b>、<b>−→GND</b>（开机即亮的电源指示）；下半<b>触点</b>组 <b>C→TP4056 OUT+</b>、<b>NO→MT3608 IN+</b>（串进电源链），<b>NC 空着不接</b>。C 与 NO 谁接哪边都行（触点无方向）。</figcaption>
+  </figure>
+  <div class="warn"><strong>⚠ 三个易错点：</strong>① <b>别用 NC</b>——接了会变「按下断电、弹起通电」刚好反；正确应是<b>弹起灭、按下锁定亮</b>，反了就把那根从 NC 挪到 NO。② 灯 <b>+ 接 OUT+(5V)</b> 才能「开关一关就灭」；别接到电池/TP4056 那种常带电的点，否则关机后灯还亮。③ 确认是 <b>5V 灯版</b>才喂 5V；不确定先用 3.7V(IN+) 点一下，亮且不烫再定。</div>
 
   <!-- (D) 电池电量 -->
   <h3>(D) 电池电量监测（可选，2× 2.2kΩ 分压）</h3>
@@ -700,6 +949,60 @@
     </svg>
     <figcaption><b>按钮接法</b>：GPIO2 ── 按钮 ── GND，就这两根。固件已就绪，接上即用；不接则用网页按钮。</figcaption>
   </figure>
+
+  <!-- (F) 线长 & 剥线 -->
+  <h3 id="wirelen">(F) 线该剪多长 / 剥多长？——新手速查表（按 10cm 立方盒）</h3>
+  <p class="lead">盒子<b>外 10×10×10cm、内 9.4×9.4×9.4cm、壁厚 2mm</b>（透明亚克力 · 带可拆盖），内腔 <b>94mm</b>、对角最长也就 ~16cm。下表给的是<b>「含胶皮总长（建议直接剪这么长）」+「每端剥线长」</b>，已替新手留好容错，<b>照剪不会短</b>。</p>
+
+  <div class="tip"><strong>📏 两个长度分清楚：</strong><br>
+    <b>① 含胶皮总长</b> = 整根线连皮带铜的总长，你拿剪刀剪的就是这个数。<br>
+    <b>② 剥线长（露铜）</b> = 两端各剥掉外皮、露出裸铜的那一小段，用来搪锡 + 插焊盘。<b>露铜 ≠ 越长越好</b>：3–4mm 刚好够上锡入盘；露太长，相邻裸铜会互相碰到短路。<b>要和别的线绞成一股的（汇流点）剥到 5mm</b> 方便拧。</p>
+  </div>
+
+  <table>
+    <tr><th>连接（从→到）</th><th>含胶皮总长<br><span class="small muted">建议剪</span></th><th>每端剥线<br><span class="small muted">露铜</span></th><th>线色 / 备注</th></tr>
+    <tr><td><b>屏 8 根</b> → 主板（SCL/SDA/CS/DC/RES/BL/VCC/GND）</td><td><b>8 cm</b></td><td>3–4 mm</td><td>按引脚总表配色；8 根可并成一束排线，留长点方便把主板拿出来焊</td></tr>
+    <tr><td>灯环 <b>DIN</b> →（470Ω）→ 主板 D2</td><td><b>10 cm</b></td><td>4 mm</td><td>黄。470Ω 焊在靠灯环端，电阻两腿各留 ~5mm 搪锡</td></tr>
+    <tr><td>灯环 <b>VCC</b> → MT3608 IN+ <span class="chip b">汇流</span></td><td><b>12 cm</b></td><td>5 mm</td><td>红。和开关来线、电容+ 共点，剥长一点好绞合</td></tr>
+    <tr><td>灯环 <b>GND</b> → 主板 GND <span class="chip b">汇流</span></td><td><b>11 cm</b></td><td>5 mm</td><td>灰/黑。共地最挤，建议先和电容−/分压GND 绞成一股</td></tr>
+    <tr><td>470µF 电容 跨 灯环 VCC↔GND</td><td>电容自带腿</td><td>—</td><td>就近跨接；腿不够再补 2cm，<b>长脚+朝 VCC</b></td></tr>
+    <tr><td>电池 +/− → TP4056 B+/B−</td><td>电池自带线<br>（不够补 <b>6 cm</b>）</td><td>4 mm</td><td>多数锂电已带 5–6cm 引线，够就不接</td></tr>
+    <tr><td>TP4056 OUT+ → 开关 <b>C</b></td><td><b>9 cm</b></td><td>4 mm</td><td>红。开关装侧面，留够绕到侧壁</td></tr>
+    <tr><td>开关 <b>NO</b> → MT3608 IN+ <span class="chip b">汇流</span></td><td><b>9 cm</b></td><td>5 mm</td><td>红。和灯环VCC、电容+ 共点（NC 不接）</td></tr>
+    <tr><td>TP4056 OUT− → MT3608 IN− <span class="chip b">汇流</span></td><td><b>7 cm</b></td><td>4 mm</td><td>灰/黑。总负极分叉点</td></tr>
+    <tr><td>MT3608 OUT+ → 主板 5V</td><td><b>7 cm</b></td><td>4 mm</td><td>红。<b>调好 5V 再接</b></td></tr>
+    <tr><td>MT3608 OUT− → 主板 GND <span class="chip b">汇流</span></td><td><b>7 cm</b></td><td>4 mm</td><td>灰/黑</td></tr>
+    <tr><td>开关灯 <b>+</b> → MT3608 OUT+（5V）</td><td><b>9 cm</b></td><td>4 mm</td><td>红。开机即亮的电源指示；5V 灯版</td></tr>
+    <tr><td>开关灯 <b>−</b> → GND <span class="chip b">汇流</span></td><td><b>9 cm</b></td><td>4 mm</td><td>灰/黑。共地</td></tr>
+    <tr><td class="muted">可选：分压抽头 → A0；R1/R2 就近焊主板旁</td><td class="muted"><b>5 cm</b></td><td class="muted">3 mm</td><td class="muted">电阻贴主板焊，只抽一根线到 A0</td></tr>
+    <tr><td class="muted">可选：按钮 → A1 / GND（各 1 根）</td><td class="muted"><b>10 cm</b></td><td class="muted">4 mm</td><td class="muted">按钮若装侧面留长些</td></tr>
+  </table>
+
+  <div class="cornell" style="margin-top:16px">
+    <div class="cue"><h4>容错口诀</h4><ul>
+      <li><b>宁长勿短</b>：量直线 ×1.3 或 +3cm</li>
+      <li><b>露铜宁短勿长</b>：3–4mm</li>
+      <li>多的线盘圈贴边，别绷直</li>
+      <li>最终长度装配定位后再剪</li>
+    </ul></div>
+    <div class="notes">
+      <p><b>新手容错怎么留：</b></p>
+      <ul>
+        <li><b>总长宁长勿短。</b>量出两点直线距离后 <b>×1.3，或直接 +3cm</b>。多出来的线盘成小圈用胶带贴住塞角落就行；剪短了只能整根重做。</li>
+        <li><b>别一上来剪到「最终长度」。</b>先按表剪、先焊一端，等元件大致摆进盒里、走位确定了，再剪另一端到位——这样最准。</li>
+        <li><b>露铜（剥线）反而要克制。</b>露 3–4mm 足够搪锡+插焊盘；露太多，裸铜在焊盘根部相互靠近就会短路。<b>剥多了就剪掉一截</b>，别留着。要和别的线绞合的汇流点剥到 5mm。</li>
+        <li><b>焊点根部留个「应力释放」小弯</b>，别把线绷得笔直拽着焊点；热缩管根部不受力，盒子一晃焊点才不裂。</li>
+      </ul>
+      <p><b>走线（理线）几条：</b></p>
+      <ul>
+        <li><b>电源粗、信号细分开走</b>：电源链（5V/GND、电池）建议用 <b>24AWG</b> 稍粗的；屏 SPI、灯环 DIN 用 <b>26AWG</b>。两类尽量别长距离并排捆死一起。</li>
+        <li><b>同一束同色归同色</b>：红=正、灰/黑=地、黄/绿=信号，照前面引脚总表，事后排障一眼认。</li>
+        <li><b>盒壁螺丝柱、开孔边</b>别让裸铜蹭到；线经过盒壁开孔处套一小段热缩管护一下。</li>
+      </ul>
+      <div class="gate"><strong>✓ 过关：</strong>所有线焊完后<b>轻拽不动</b>、裸铜不外露（都进焊盘或套了管）、主板能连着线轻松摆进盒里不被拉扯。</div>
+    </div>
+    <div class="sumbar">📌 <b>一句话总结：</b>总长按表「直线×1.3」宁长勿短、露铜只留 3–4mm（汇流点 5mm）、装配定位后再剪到位。</div>
+  </div>
 
   <!-- ============================ 6 ============================ -->
   <h2 id="v5"><span class="num">6</span>调 5V（MT3608）——上电前最关键一步</h2>
@@ -823,20 +1126,77 @@ python ota.py --address &lt;设备UUID&gt; \
     <div class="sumbar">📌 <b>一句话总结：</b>电量=2电阻接A0、按钮=1开关接A1、亮度/天气是纯软件，都可选、可后补。</div>
   </div>
 
+  <!-- ============================ 开孔 ============================ -->
+  <h2 id="drill"><span class="num">🔩</span>给盒子开孔（电钻 + 开孔器）</h2>
+  <div class="cornell">
+    <div class="cue"><h4>线索</h4><p class="q">在哪开孔？塑料怎么不崩裂？</p><ul><li>Ø16mm = 侧面开关孔</li><li>Ø6.8mm = 充电口 / 引导孔</li><li>45N·m 扭力大 → <b>最低速</b></li><li>塑料脆 → 背面垫支撑</li></ul></div>
+    <div class="notes">
+      <p>这盒子是<b>透明亚克力</b>，屏和灯环贴在透明盖内侧画面直接透出，<b>正面（盖子）不用开大孔</b>。要开的只有两类、且都开在<b>盒体侧壁</b>（<b>别开在当正面的盖子上</b>）：<b>一个 16mm 开关孔</b> + <b>充电口/过线的 6.8mm 孔</b>。</p>
+      <div class="warn"><strong>⚠ 亚克力（PMMA）很脆，是这步最大风险。</strong>它比 PP/ABS 更容易崩裂、更怕摩擦生热熔粘——下面的「最低速 + 背面垫支撑 + 蘸水降温」对亚克力<b>不是建议、是必须</b>。</div>
+      <table>
+        <tr><th>孔</th><th>用什么</th><th>位置</th><th>用途</th></tr>
+        <tr><td><b>Ø16 mm</b></td><td>16mm 金刚砂开孔器</td><td>侧面，离盒边 ≥15mm，避开内部模块</td><td>装 16mm 自锁带灯开关（开关法兰压在孔外沿，螺母从里拧紧）</td></tr>
+        <tr><td><b>Ø6.8 mm</b></td><td>6.8mm 钻头</td><td>同侧或后面，对准 TP4056 充电口方向</td><td>① 充电口/过线；② 兼作 16mm 孔的<b>定位引导孔</b></td></tr>
+      </table>
+
+      <p><b>开孔四步（每步都是为了「不崩裂」）：</b></p>
+      <div class="frames">
+        <div class="frame"><span class="n">1</span><div class="t">贴胶带定位</div><div class="d">钻孔处贴美纹纸/胶带，画十字定中心——减少崩边、钻头不打滑</div></div>
+        <div class="frame"><span class="n">2</span><div class="t">背面垫支撑</div><div class="d">盒壁背面顶一块废木块，钻穿那一刻有支撑才不崩裂</div></div>
+        <div class="frame"><span class="n">3</span><div class="t">最低速点动</div><div class="d">45N·m 扭力很猛！调最低速/小离合，<b>点着钻、轻压</b>，让磨料/钻头自己吃</div></div>
+        <div class="frame"><span class="n">4</span><div class="t">先引导后扩孔</div><div class="d">先 6.8mm 钻穿定位 → 16mm 开孔器套着引导孔扩开，<b>蘸点水降温</b></div></div>
+      </div>
+
+      <div class="warn"><strong>⚠ 高扭无刷电钻 + 脆塑料 = 最易翻车。</strong>45N·m 这种劲，高速猛怼薄塑料（尤其亚克力）会瞬间<b>崩裂边缘 / 摩擦熔化粘住</b>。铁律：<b>全程最低速 + 轻压 + 不冲击</b>。亚克力比 PP/ABS 更脆，更要慢。</div>
+      <div class="tip"><strong>💡 金刚砂（金刚石）开孔器的用法：</strong>它靠磨料磨、不是刃口切，所以<b>怕热不怕慢</b>——<b>蘸一点水降温</b>能防止塑料熔粘、孔更光顺。从盒<b>外</b>往内钻；先点几下定个浅圈再钻透。</div>
+      <div class="tip"><strong>💡 充电口两种做法（6.8mm 圆孔塞不下 USB-C 头）：</strong><br>① <b>最省事</b>：钻一个 6.8mm 孔，把一根短 USB-C 线<b>穿进去</b>接 TP4056，平时插外面那头充电。<br>② <b>更整齐</b>：并排钻 2 个 6.8mm 孔，中间用美工刀/小锉修成 ~9×4mm 方口，正好露出 TP4056 的 Type-C 母座。</div>
+
+      <figure>
+        <figcaption style="margin:0 0 10px;color:var(--fg)"><b>侧面开孔示意</b>（开关孔 + 充电口）</figcaption>
+        <svg viewBox="0 0 720 220" xmlns="http://www.w3.org/2000/svg">
+          <style>.nn{fill:#9aa0aa;font-size:11px}.dim{stroke:#5a6472;stroke-width:1}</style>
+          <!-- 盒侧面 -->
+          <rect x="120" y="30" width="480" height="160" rx="10" fill="#10141d" stroke="#3a4150" stroke-width="2"/>
+          <text x="360" y="22" class="nn" text-anchor="middle">盒子侧面（10×10cm · 壁厚 2mm）</text>
+          <!-- 16mm 开关孔 -->
+          <circle cx="250" cy="110" r="34" fill="#0b0d11" stroke="#8a93a3" stroke-width="2"/>
+          <circle cx="250" cy="110" r="34" fill="none" stroke="#e67e22" stroke-dasharray="3 3"/>
+          <text x="250" y="114" fill="#e8eaed" font-size="13" font-weight="bold" text-anchor="middle">Ø16</text>
+          <text x="250" y="166" class="nn" text-anchor="middle">自锁开关孔</text>
+          <!-- 离边标注 -->
+          <line x1="120" y1="110" x2="216" y2="110" class="dim" stroke-dasharray="2 3"/>
+          <text x="168" y="104" class="nn" text-anchor="middle">≥15mm</text>
+          <!-- 6.8mm 充电口（两孔修方口） -->
+          <rect x="430" y="98" width="40" height="24" rx="3" fill="#0b0d11" stroke="#4f8cff" stroke-width="2"/>
+          <circle cx="440" cy="110" r="7" fill="none" stroke="#4f8cff" stroke-dasharray="2 2"/>
+          <circle cx="460" cy="110" r="7" fill="none" stroke="#4f8cff" stroke-dasharray="2 2"/>
+          <text x="450" y="150" class="nn" text-anchor="middle">充电口</text>
+          <text x="450" y="166" class="nn" text-anchor="middle">2×Ø6.8 修方口</text>
+          <text x="450" y="86" fill="#7aa2ff" font-size="10" text-anchor="middle">对准 TP4056 口</text>
+        </svg>
+        <figcaption><b>开孔位置</b>：16mm 开关孔在侧面、离边 ≥15mm 且让开内部模块；6.8mm 孔对准 TP4056 充电口方向（单孔走线，或并排两孔修成方口露出 Type-C 母座）。</figcaption>
+      </figure>
+
+      <div class="gate"><strong>✓ 过关：</strong>孔圆顺、无大崩边；<b>开关能卡进 16mm 孔并从里拧紧螺母</b>不松；充电线/USB-C 能顺利插到 TP4056 口。崩边小可用小锉/美工刀修一圈。</div>
+    </div>
+    <div class="sumbar">📌 <b>一句话总结：</b>16mm 开孔器开开关孔、6.8mm 钻引导/充电口；塑料脆，<b>最低速 + 背面垫支撑 + 蘸水降温</b>，别让 45N·m 高扭电钻把盒壁崩裂。</div>
+  </div>
+
   <!-- ============================ 9 ============================ -->
   <h2 id="case"><span class="num">9</span>装盒（同心圆套屏）</h2>
   <div class="cornell">
-    <div class="cue"><h4>线索</h4><p class="q">怎么固定？</p><ul><li>灯环 + 屏贴前面板内壁</li><li>同一平面，屏从环中露出</li><li>焊点套热缩管，电池别扎到</li></ul></div>
+    <div class="cue"><h4>线索</h4><p class="q">怎么固定？</p><ul><li><b>把盖子当正面</b>（可拆=好维修）</li><li>灯环 + 屏贴<b>盖子内侧</b></li><li>同一平面，屏从环中露出</li><li>焊点套热缩管，电池别扎到</li></ul></div>
     <div class="notes">
+      <div class="tip"><strong>💡 利用这个「可拆盖」——把盖子当正面：</strong>盒子是透明亚克力 + 一个能拿下来的盖子。<b>让盖子朝向你做「正面显示窗」</b>：灯环 + 屏用双面泡棉胶贴在<b>盖子内侧</b>，盖子透明、画面直接透出。这样最大的好处是 <b>盖子随时拆下 = 接线/刷机/换电池都不用拆整盒</b>。其余（主板/电池/电源模块/开关）固定在盒体内，开关孔和充电口开在<b>盒体的某个侧壁</b>（<b>别开在盖子上</b>）。装配顺序：先在盖子内侧贴好灯环+屏 → 盒体内固定其它件并开好侧孔 → 把屏/灯环的线接好 → 盖上盖子。</div>
       <figure>
         <svg viewBox="0 0 720 240" xmlns="http://www.w3.org/2000/svg">
           <style>.nn{fill:#9aa0aa;font-size:11px}</style>
-          <!-- 盒子剖面（侧视）：前面板在左，元件分层 -->
+          <!-- 盒子剖面（侧视）：透明盖(正面)在左，元件分层 -->
           <rect x="60" y="30" width="600" height="180" rx="12" fill="#10141d" stroke="#3a4150" stroke-width="2"/>
           <text x="360" y="22" fill="#9aa0aa" font-size="12" text-anchor="middle">盒子内部分层（侧视剖面）</text>
           <!-- 前面板 -->
           <rect x="80" y="40" width="14" height="160" rx="3" fill="#1d2a44" stroke="#4f8cff"/>
-          <text x="87" y="224" fill="#7aa2ff" font-size="11" text-anchor="middle">前面板</text>
+          <text x="87" y="224" fill="#7aa2ff" font-size="11" text-anchor="middle">透明盖(正面·可拆)</text>
           <!-- 灯环（贴面板） -->
           <rect x="100" y="60" width="16" height="120" rx="4" fill="#1d212b" stroke="#5a6472"/>
           <text x="108" y="52" class="nn" text-anchor="middle">24 灯环</text>
@@ -857,10 +1217,10 @@ python ota.py --address &lt;设备UUID&gt; \
           <rect x="470" y="150" width="120" height="36" rx="5" fill="#1d212b" stroke="#8a93a3"/>
           <text x="530" y="172" fill="#9aa0aa" font-size="11" text-anchor="middle">侧面开关 + 充电口</text>
         </svg>
-        <figcaption><b>装配</b>：灯环和屏都用双面泡棉胶贴在前面板内壁，<b>屏从灯环正中露出、与环同平面</b>（同心圆效果）；主板/电池/电源模块叠在后方；开关和 TP4056 充电口开在盒子侧面。<b>电池焊点务必套热缩管</b>，装盒别被焊点扎破电池。</figcaption>
+        <figcaption><b>装配</b>：灯环和屏都用双面泡棉胶贴在<b>可拆透明盖的内侧</b>（盖子当正面），<b>屏从灯环正中露出、与环同平面</b>（同心圆效果，透明盖直接透出画面）；主板/电池/电源模块固定在盒体内；开关和 TP4056 充电口开在盒体<b>侧壁</b>（不开在盖子上，开孔见 <a href="#drill">🔩 开孔</a>）。<b>电池焊点务必套热缩管</b>，装盒别被焊点扎破电池。给屏/灯环的线<b>留够长（见线长表）</b>，这样掀盖时不扯断焊点。</figcaption>
       </figure>
     </div>
-    <div class="sumbar">📌 <b>一句话总结：</b>灯环+屏贴前面板同一平面成同心圆，主板电池叠后方，开关充电口开侧面。</div>
+    <div class="sumbar">📌 <b>一句话总结：</b>把可拆透明盖当正面、灯环+屏贴盖子内侧成同心圆，其它件固定盒体内，开关/充电口开侧壁；屏线留长，掀盖不扯断。</div>
   </div>
 
   <!-- ============================ 9.5 自检 ============================ -->
@@ -921,5 +1281,33 @@ python ota.py --address &lt;设备UUID&gt; \
   <p class="muted small" style="margin-top:50px;text-align:center">AI 状态灯 · 完整制作指南 · 基于 cc_hud 固件（含 WiFi 网页面板 / 4 屏轮播 / 燃烧预测 / 手动调暗 / 电池 / 按钮）</p>
 
 </div>
+<script>
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('.sidenav a'));
+  if(!links.length) return;
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  var sections = Array.prototype.slice.call(document.querySelectorAll('h2[id]'));
+  function setActive(id){
+    var a = map[id]; if(!a) return;
+    links.forEach(function(x){ x.classList.remove('active'); });
+    a.classList.add('active');
+    a.scrollIntoView({block:'nearest'});
+  }
+  if('IntersectionObserver' in window){
+    var obs = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){ if(e.isIntersecting) setActive(e.target.id); });
+    }, {rootMargin:'-12% 0px -78% 0px'});
+    sections.forEach(function(s){ obs.observe(s); });
+  }
+  // 点击平滑滚动
+  links.forEach(function(a){
+    a.addEventListener('click', function(ev){
+      var t = document.getElementById(a.getAttribute('href').slice(1));
+      if(t){ ev.preventDefault(); t.scrollIntoView({behavior:'smooth',block:'start'}); setActive(t.id); }
+    });
+  });
+})();
+</script>
 </body>
 </html>
