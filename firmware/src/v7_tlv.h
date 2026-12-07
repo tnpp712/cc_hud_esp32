@@ -25,6 +25,10 @@ enum V7Tag : uint8_t {
     kV7TagBusySessions    = 0x23,
     kV7TagInterventionKind = 0x40,   // 0=none 1=approval 2=question 3=error
     kV7TagInterventionTool = 0x41,
+    kV7TagQuestionHeader   = 0x48,   // M0 硬件答题：题目头 qid|seq|total|选项数|标签|题干
+    kV7TagQuestionOption   = 0x49,   // 选项：qid|序号|标签|描述
+    kV7TagQuestionClear    = 0x4A,   // 撤题：qid(0 = 撤下任何题目)
+    kV7TagButtonPress      = 0x88,   // 虚拟按键：1 短按 2 长按（无实体按键时调试用）
     kV7TagSessionListCount = 0x60,   // 第 4 层:会话列表
     kV7TagSessionEntry     = 0x61,
     kV7TagWorkEntry        = 0x62,
@@ -46,6 +50,21 @@ struct V7Session {
     uint8_t state      = 0;          // 同 AGG_STATE
     uint8_t kind       = 0;          // 同 INTERVENTION_KIND
     char    title[21]  = {0};
+};
+
+// 硬件答题（M0）：一道题的题目头与单个选项，字段上限与主机 codec 一致。
+constexpr uint8_t kMaxQuestionOptions = 4;
+struct QuestionHeader {
+    uint32_t qid = 0;
+    uint8_t  seq = 0, total = 1, option_count = 0;
+    char     header[25] = {0};    // 短标签，如“缓存层”
+    char     text[145]  = {0};    // 题干
+};
+struct QuestionOption {
+    uint32_t qid = 0;
+    uint8_t  index = 0;
+    char     label[49] = {0};
+    char     desc[121] = {0};
 };
 
 enum V7Result { V7_OK, V7_ERR_LEN, V7_ERR_FRAGMENT };
@@ -76,6 +95,10 @@ struct V7Fields {
     bool     has_total          = false;  uint8_t  total_sessions  = 0;
     bool     has_busy           = false;  uint8_t  busy_sessions   = 0;
     bool     has_intervention   = false;  uint8_t  intervention_kind = 0;
+    bool has_question_header = false; QuestionHeader question;
+    bool has_question_option = false; QuestionOption option;
+    bool has_question_clear  = false; uint32_t clear_qid = 0;
+    bool has_button_press    = false; uint8_t  button_press = 0;
     uint8_t   session_count     = 0;      // 解析到的会话列表条数(第 4 层)
     V7Session sessions[kMaxV7Sessions];
 };

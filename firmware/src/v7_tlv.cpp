@@ -92,6 +92,53 @@ V7Result parseV7Tlv(const uint8_t* buf, size_t len, V7Fields& out) {
                 out.has_work_entry = true;
                 break;
             }
+            case kV7TagQuestionHeader: {
+                // qid(4) seq total option_count header_len header text_len text
+                if (l < 9) return V7_ERR_LEN;
+                QuestionHeader& q = out.question;
+                q.qid = rdU32(v); q.seq = v[4]; q.total = v[5]; q.option_count = v[6];
+                if (q.total == 0 || q.seq >= q.total || q.option_count == 0 ||
+                    q.option_count > kMaxQuestionOptions) return V7_ERR_LEN;
+                size_t off = 7;
+                char* dest[] = {q.header, q.text};
+                const size_t caps[] = {sizeof(q.header), sizeof(q.text)};
+                for (uint8_t n = 0; n < 2; ++n) {
+                    if (off >= l) return V7_ERR_LEN;
+                    const uint8_t size = v[off++];
+                    if (off + size > l || size >= caps[n]) return V7_ERR_LEN;
+                    cpyStr(dest[n], caps[n], v + off, size); off += size;
+                }
+                if (off != l) return V7_ERR_LEN;
+                out.has_question_header = true;
+                break;
+            }
+            case kV7TagQuestionOption: {
+                // qid(4) index label_len label desc_len desc
+                if (l < 7) return V7_ERR_LEN;
+                QuestionOption& o = out.option;
+                o.qid = rdU32(v); o.index = v[4];
+                if (o.index >= kMaxQuestionOptions) return V7_ERR_LEN;
+                size_t off = 5;
+                char* dest[] = {o.label, o.desc};
+                const size_t caps[] = {sizeof(o.label), sizeof(o.desc)};
+                for (uint8_t n = 0; n < 2; ++n) {
+                    if (off >= l) return V7_ERR_LEN;
+                    const uint8_t size = v[off++];
+                    if (off + size > l || size >= caps[n]) return V7_ERR_LEN;
+                    cpyStr(dest[n], caps[n], v + off, size); off += size;
+                }
+                if (off != l || o.label[0] == '\0') return V7_ERR_LEN;
+                out.has_question_option = true;
+                break;
+            }
+            case kV7TagQuestionClear:
+                if (l != 4) return V7_ERR_LEN;
+                out.has_question_clear = true; out.clear_qid = rdU32(v);
+                break;
+            case kV7TagButtonPress:
+                if (l != 1 || v[0] < 1 || v[0] > 2) return V7_ERR_LEN;
+                out.has_button_press = true; out.button_press = v[0];
+                break;
             case kV7TagFiveHUsedPct:
                 if (l >= 1) { out.has_five_h_used = true; out.five_h_used = v[0]; }
                 break;
