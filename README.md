@@ -120,7 +120,7 @@ host/.venv/bin/python -m cchud_daemon.cli name 公司    # 不带名称则查看
 cd firmware
 pio test -e native
 pio run -e esp32s3_nano
-# USB 首刷
+# USB 首刷（连不上时的处理见 CLAUDE.md「USB 刷机连不上」）
 pio run -e esp32s3_nano -t upload
 # 已配 WiFi 时
 pio run -e esp32s3_nano_wifi -t upload
